@@ -7,12 +7,24 @@ from xgboost import XGBRegressor
 
 TARGET_COLUMN = "coffee_price_vnd_kg"
 
+# Mùa vụ gần như cố định qua các năm (seasonal lớn, bậc 0) vì Train chỉ có khoảng 5 chu kỳ năm
+STL_PARAMS = dict(seasonal=35, seasonal_deg=0, robust=True)
+
+
+def fit_log_stl(y, period=52):
+    """Phân rã STL trên log giá: log(y) = trend + seasonal + resid.
+
+    Dùng log vì biên độ dao động tăng theo mặt bằng giá. Hàm dùng chung cho biểu đồ phân rã
+    và đặc trưng của mô hình, để hai nơi luôn cùng một cấu hình.
+    """
+    return STL(np.log(pd.Series(y).astype(float)), period=period, **STL_PARAMS).fit()
+
 
 def _decompose_stl(y_history, period=52):
     y = pd.Series(y_history).astype(float).dropna()
     if len(y) < 2 * period:
         raise ValueError("Cần ít nhất 104 tuần lịch sử để tạo đặc trưng STL ổn định.")
-    decomposition = STL(y, period=period, robust=True).fit()
+    decomposition = fit_log_stl(y, period=period)
     return (
         y,
         np.asarray(decomposition.trend),
@@ -22,7 +34,10 @@ def _decompose_stl(y_history, period=52):
 
 
 def make_diff_stl_features(y_history, exog_history, period=52):
-    """Đặc trưng dừng và nhân quả (chỉ dùng dữ liệu đến hết tuần t-1) cho Δy_t = y_t - y_{t-1}."""
+    """Đặc trưng dừng và nhân quả (chỉ dùng dữ liệu đến hết tuần t-1) cho Δy_t = y_t - y_{t-1}.
+
+    Các đặc trưng STL (trend_*, seasonal_diff, resid_*) tính trên log giá, các đặc trưng còn lại theo VND/kg.
+    """
     y, trend, seasonal, resid = _decompose_stl(y_history, period=period)
 
     n_trend = min(13, len(trend))

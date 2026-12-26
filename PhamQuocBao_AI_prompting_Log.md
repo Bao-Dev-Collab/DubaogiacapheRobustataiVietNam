@@ -39,3 +39,41 @@ Vì sao cần tính giá trị điền cho biến đầu vào từ tập Train t
 Hãy kiểm tra cách notebook xác định các bản ghi trùng lặp, bao gồm những cột nào được dùng để nhận diện một quan sát lặp. Giải thích vì sao loại bỏ bản ghi trùng là cần thiết trước khi tổng hợp giá.
 
 Dựa vào kết quả chạy tiền xử lý trong notebook, hãy cho biết có bao nhiêu dòng bị loại, ô thiếu và bản ghi trùng. Trình bày đúng số liệu thực tế, đồng thời phân biệt kết quả kiểm tra với các quy tắc xử lý được viết trong mã.
+
+Bạn hãy nắm context bài đồ án này của nhóm tôi.
+
+Mình đang làm lại đồ án nhóm môn đồ án khoa học dữ liệu, deadline tuần sau. Hãy đóng vai một reviewer kỹ thuật / giảng viên để giúp mình hiểu rõ vấn đề và lên kế hoạch sửa bài theo đúng yêu cầu. (Lược phần mô tả bối cảnh dự án.) Thầy nhận xét: biểu đồ phân rã STL có vấn đề khi giá gốc tăng đều mà giá mùa vụ và phần dư di chuyển lệch nhau, giá gốc tăng mà biểu đồ mùa vụ lại giảm; các biểu đồ SARIMA, ARIMA dự báo 1 bước trên Validation và Test đang bị sai ở phần timeseries và leakage data. Bạn kiểm tra giúp phần STL decomposition và phần xử lý data xem có vấn đề gì ảnh hưởng đến bài làm hay không. Giải thích ngắn gọn gốc rễ vấn đề nằm ở đâu trong code/thiết kế hiện tại, lập checklist thứ tự ưu tiên những việc cần sửa, chỉ ra những file/hàm cần đụng vào trước. Chưa cần viết code vội, hãy phân tích trước.
+
+Sửa hàm gộp tuần: bỏ nội suy nhìn tương lai; chưa đụng STL, ARIMA.
+
+Đánh dấu tuần trống: thêm cờ tuần trống và bỏ chúng khi chấm điểm, chưa đụng STL.
+
+Chuyển bước làm sạch: chỉ đổi thứ tự cell trong notebook, chưa đụng STL.
+
+Sửa phần STL: dùng log giá, mùa vụ ổn định, vẽ lại hình; giữ ARIMA.
+
+Vậy là sửa xong hết rồi à?
+
+Tiếp tục đi.
+
+Nhưng mà phần STL-XGBoost là model chính mà lại thua model phụ như SARIMA và ARIMA, bạn nên xem xét lại vấn đề đang nằm ở đâu.
+
+Vậy là STL-XGBoost đang là mô hình tốt nhất đúng không?
+
+Bạn xem lại coi còn vấn đề gì chưa sửa mà nãy bạn đã nêu hay không.
+
+Bạn kiểm tra xem phần biểu đồ đã chắc chắn đúng chưa, timeseries đúng khớp chuẩn chưa.
+
+Sửa cả hai chỗ: đánh dấu 5 tuần trống, thay hình `02_chia_tap.png`; không đổi số liệu.
+
+Đã sort & check missing chưa? In ra `df.index.is_monotonic_increasing`, kiểm tra gap thời gian. Đã chia train/val/test theo thời gian chưa? (Ví dụ dùng TimeSeriesSplit hoặc cắt mốc ngày.) Đã so với baseline chưa? Luôn có 1 mốc so sánh đơn giản trước khi khoe model phức tạp. Đã nhìn residual (phần dư) chưa? Nếu residual còn rõ chu kỳ/tương quan mạnh thì model vẫn đang bỏ sót tín hiệu.
+
+Thêm cả hình phần dư: thêm kiểm tra thứ tự, gap, phần dư kèm hình; không đổi mô hình.
+
+Nhưng mà nhìn biểu đồ thấy STL-XGBoost nó lệch nhiều vậy đúng không?
+
+Thử bỏ thời tiết: so có và không có hai biến thời tiết trên Validation, chưa sửa notebook.
+
+Giữ và ghi hạn chế: thêm hạn chế về nhiệt độ vào mục 15.4, không đổi mô hình hay số liệu.
+
+Bây giờ bạn kiểm tra lại 1 lần nữa xem bài làm đã cải thiện nhiều hơn chưa, đã sửa đúng phần mà giảng viên đã nói chưa, data xử lý ổn chưa. Nếu ổn rồi thì cập nhật lại file README; còn file DOC, slide, tiểu luận thì để yên. Rồi cập nhật các câu tui vừa mới nhắn hỏi bạn vào file AI prompting.

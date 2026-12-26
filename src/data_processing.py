@@ -7,6 +7,9 @@ import pandas as pd
 
 TARGET_COLUMN = "coffee_price_vnd_kg"
 
+# Cờ True cho tuần không có quan sát nào: giá của tuần đó là giá điền, không dùng để chấm điểm
+EMPTY_WEEK_COLUMN = "is_empty_week"
+
 DATASET_FILENAME = "vietnam_coffee_price_dataset.csv"
 DATASET_DIRNAME = "VNCoffeePrice_mendeley_package_EN_v5 2"
 
@@ -149,7 +152,12 @@ def drop_duplicates(df):
 
 # ---------- 5. Chuẩn hóa chuỗi thời gian ----------
 def to_weekly(df, target_col=TARGET_COLUMN, exog_cols=EXOG_COLUMNS, freq="W-FRI", limit=2, eow_cols=None):
-    """Trung bình các tỉnh theo ngày, resample sang tuần, nội suy khoảng trống ngắn."""
+    """Trung bình các tỉnh theo ngày, resample sang tuần, điền khoảng trống ngắn chỉ từ quá khứ.
+
+    Tuần không có quan sát nào nhận giá trị của tuần gần nhất trước đó, tối đa `limit` tuần
+    liên tiếp. Không nội suy, vì nội suy dùng cả giá tuần sau và gây rò rỉ dữ liệu tương lai.
+    Cột `is_empty_week` đánh dấu các tuần được điền để loại khỏi bước chấm điểm.
+    """
     daily = (
         df.groupby("date")
           .agg({target_col: "mean", **{c: "mean" for c in exog_cols}})
@@ -157,9 +165,10 @@ def to_weekly(df, target_col=TARGET_COLUMN, exog_cols=EXOG_COLUMNS, freq="W-FRI"
     )
 
     weekly = daily.resample(freq).mean()
-    weekly = weekly.interpolate(method="time", limit=limit)
+    empty_week = weekly[target_col].isna()
+    weekly = weekly.ffill(limit=limit)
 
-    # Loại các tuần còn thiếu dữ liệu sau khi chỉ nội suy khoảng trống ngắn
+    # Loại các tuần còn thiếu dữ liệu sau khi chỉ điền khoảng trống ngắn
     weekly = weekly.dropna(subset=[target_col])
 
     if eow_cols:
@@ -167,6 +176,7 @@ def to_weekly(df, target_col=TARGET_COLUMN, exog_cols=EXOG_COLUMNS, freq="W-FRI"
         for col in eow_cols:
             weekly[f"eow_{col}"] = eow[col]
 
+    weekly[EMPTY_WEEK_COLUMN] = empty_week.loc[weekly.index]
     return weekly
 
 

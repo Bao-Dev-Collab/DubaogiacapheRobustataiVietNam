@@ -9,8 +9,10 @@ Không dùng `train_test_split` xáo trộn, vì với chuỗi thời gian việ
 | Tập | Thời gian | Số tuần | Dùng để |
 |---|---|---:|---|
 | Train | 03/01/2020 → 27/12/2024 | 261 | Ước lượng tham số; phân rã STL; xây tập huấn luyện XGBoost |
-| Validation | 03/01/2025 → 26/12/2025 | 52 | Chọn cấu hình ARIMA, SARIMA; đánh giá STL-XGBoost |
-| Test | 02/01/2026 → 22/05/2026 | 21 | Báo cáo kết quả cuối, **không** dùng để chọn bất cứ thứ gì |
+| Validation | 03/01/2025 → 26/12/2025 | 52 (chấm 48) | Chọn cấu hình ARIMA, SARIMA, STL-XGBoost |
+| Test | 02/01/2026 → 22/05/2026 | 21 (chấm 20) | Báo cáo kết quả cuối, **không** dùng để chọn bất cứ thứ gì |
+
+Tuần không có giá thật (4 tuần ở Validation, 1 tuần ở Test) không dùng để chấm điểm và được đánh dấu bằng chấm tròn rỗng trên các hình dự báo. Train cũng có 3 tuần như vậy. Tất cả vẫn giữ trong chuỗi để các tuần cách đều nhau.
 
 ![Chia tập](../NoteBook/images/02_chia_tap.png)
 
@@ -29,7 +31,8 @@ Ba tập ứng với ba tình huống thị trường khác nhau:
 | ARIMA | d | Kiểm định ADF trên **Train** |
 | | (p, q) | Dò 16 cấu hình, fit trên Train, chọn RMSE thấp nhất trên **Validation** |
 | SARIMA | (P, D, Q) | Dò 5 cấu hình, fit trên Train, chọn RMSE thấp nhất trên **Validation** |
-| STL-XGBoost | 8 siêu tham số chính | Dò lưới 1.152 cấu hình trên **Validation** (chọn RMSE thấp nhất); Test chỉ báo cáo |
+| STL-XGBoost | 8 siêu tham số chính | Dò lưới 1.152 cấu hình trên **Validation** (chọn RMSE thấp nhất), chưa dò lại sau khi chuyển STL sang log giá; Test chỉ báo cáo |
+| | `refit_every` | So hai cách trên **Validation**: không huấn luyện lại (RMSE 3.486) và huấn luyện lại mỗi 13 tuần (RMSE 3.839) → chọn không huấn luyện lại |
 
 AIC trên Train chỉ để tham khảo, không dùng để chọn, vì AIC đo độ khớp trong mẫu còn mục tiêu là sai số ngoài mẫu.
 
@@ -42,7 +45,7 @@ sequenceDiagram
     participant H as Lịch sử
     participant M as Mô hình (tham số cố định)
     loop mỗi tuần t trong Validation + Test
-        H->>M: lịch sử đến t−1 (+ ngoại sinh tuần t với STL-XGBoost)
+        H->>M: lịch sử đến t−1 (giá, và ngoại sinh với STL-XGBoost)
         M-->>M: dự báo ŷ(t)
         Note over H: quan sát giá thực tế y(t)
         H->>H: thêm y(t) vào lịch sử
@@ -52,14 +55,18 @@ sequenceDiagram
 | Mô hình | Cách cập nhật lịch sử | Huấn luyện lại? |
 |---|---|---|
 | ARIMA, SARIMA | `res.append(y_new, refit=False)`: cập nhật trạng thái, giữ nguyên hệ số | Không |
-| STL-XGBoost | Thêm giá và ngoại sinh thực tế vào lịch sử, phân rã STL lại, tính đặc trưng mới, dự báo Δy rồi cộng giá tuần trước | Không (có tùy chọn `refit_every`, chưa dùng) |
+| STL-XGBoost | Thêm giá và ngoại sinh thực tế vào lịch sử, phân rã STL lại, tính đặc trưng mới, dự báo Δy rồi cộng giá tuần trước | Không (đã thử `refit_every = 13` trên Validation, kém hơn) |
 
 Cả ba mô hình dùng cùng cơ chế nên chỉ số so sánh được với nhau.
+
+Riêng ARIMA và SARIMA có thêm dự báo nhiều bước (mục 12.2 của notebook): mô hình không được biết giá thực tế nào sau mốc dự báo, tham số vẫn giữ như ước lượng trên Train. Kết quả xem [evaluation.md](evaluation.md) mục 2.
 
 ## 4. Biện pháp tránh rò rỉ dữ liệu
 
 | Nguy cơ | Biện pháp |
 |---|---|
+| Nội suy tuần trống lấy cả giá của tuần sau | Lấy giá tuần trước (`ffill`, tối đa 2 tuần), gắn cờ `is_empty_week` và bỏ khi chấm điểm |
+| Biến ngoại sinh cùng tuần t chưa biết khi dự báo | Mọi biến ngoại sinh chỉ lấy đến hết tuần t−1 (trung bình tuần và giá trị ngày cuối tuần) |
 | Thống kê điền khuyết lấy từ toàn bộ dữ liệu | Chỉ dùng trung vị của tập Train |
 | Biến `domestic_london_price_gap_vnd_kg` tính từ giá mục tiêu | Loại khỏi tập biến đầu vào |
 | STL dùng LOESS hai phía, nhìn được cả tương lai | STL cho mẫu tuần t chỉ chạy trên `y[:t]` (`build_diff_causal_dataset`, `make_diff_stl_features`) |
@@ -67,9 +74,11 @@ Cả ba mô hình dùng cùng cơ chế nên chỉ số so sánh được với 
 | Chọn cấu hình bằng Test | Mọi lựa chọn chỉ dựa vào Train và Validation |
 | Kết quả phụ thuộc ngẫu nhiên | `random_state = 42` cho XGBoost |
 
-**Điểm còn mở:** biến ngoại sinh của STL-XGBoost dùng giá trị **cùng tuần t**. Với giá London và tỷ giá điều này chấp nhận được (có gần như tức thời), với thời tiết thì tuần t chưa biết tại thời điểm dự báo. Khi triển khai thực tế cần dùng giá trị trễ hoặc dự báo riêng.
+**Cách kiểm tra:** chọn nhiều mốc thời gian, thay đổi toàn bộ dữ liệu sau mốc đó rồi chạy lại. Chuỗi tuần và dự báo trước mốc không đổi, tức là không dùng thông tin tương lai.
+
+**Điểm còn mở:** nhiệt độ tuần trước là đặc trưng quan trọng thứ hai, nhưng có thể chỉ trùng hợp với cú sốc giá tháng 4–5/2024. Validation không có tuần nào nóng đến mức đó nên không phát hiện được (mục 15.4 của notebook).
 
 ## 5. Tái lập kết quả
 
-- Chạy lại toàn bộ notebook cho cùng bảng kết quả trên macOS (Python 3.13, statsmodels 0.15, xgboost 3.4) và Google Colab.
-- ARIMA, SARIMA tái lập chính xác. STL-XGBoost lệch nhỏ giữa máy do phiên bản `xgboost` (Test MAE 1.249 trên máy này, 1.273 trên máy khác), không đổi kết luận.
+- Bản hiện tại chạy lại toàn bộ notebook cho cùng bảng kết quả trên macOS (Python 3.13, statsmodels 0.15, xgboost 3.4); chưa chạy lại trên Google Colab.
+- ARIMA, SARIMA tái lập chính xác. STL-XGBoost có thể lệch nhỏ giữa máy do phiên bản `xgboost`; Test MAE trên máy này là 1.354.

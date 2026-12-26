@@ -1,4 +1,4 @@
-"""ARIMA và SARIMA: kiểm định tính dừng, dự báo một bước, dò lưới cấu hình trên Validation."""
+"""ARIMA và SARIMA: kiểm định tính dừng, dự báo một bước và nhiều bước, dò lưới cấu hình trên Validation."""
 
 import warnings
 
@@ -32,18 +32,51 @@ def one_step_ahead(res_train, y_new):
     return np.asarray(pred.predicted_mean, dtype=float)
 
 
+# ---------- Dự báo nhiều bước ----------
+def multi_step_forecast(res_train, y_known, steps, alpha=0.05):
+    """Dự báo liền `steps` tuần từ một mốc, không dùng giá thực tế nào sau mốc đó.
+
+    `y_known`: giá thực tế sau Train nhưng trước mốc dự báo (mảng rỗng nếu mốc là cuối Train).
+    Tham số giữ nguyên như đã ước lượng trên Train.
+    Trả về (dự báo, cận dưới, cận trên) của khoảng dự báo 1 - alpha.
+    """
+    res = res_train.append(y_known, refit=False) if len(y_known) else res_train
+    forecast = res.get_forecast(steps=steps)
+    interval = np.asarray(forecast.conf_int(alpha=alpha), dtype=float)
+    return np.asarray(forecast.predicted_mean, dtype=float), interval[:, 0], interval[:, 1]
+
+
+def rolling_h_step(res_train, y_new, horizons):
+    """Dự báo trước h tuần cho từng điểm của y_new, với mỗi h trong `horizons`.
+
+    Dự báo cho tuần t chỉ dùng giá thực tế đến hết tuần t-h. Các tuần đầu chưa đủ h tuần
+    kể từ cuối Train để NaN, vì tham số đã được ước lượng trên toàn bộ Train.
+    Với h = 1, kết quả trùng với `one_step_ahead`.
+    """
+    preds = {h: np.full(len(y_new), np.nan) for h in horizons}
+    for origin in range(len(y_new)):
+        res = res_train.append(y_new[:origin], refit=False) if origin else res_train
+        path = np.asarray(res.forecast(max(horizons)), dtype=float)
+        for h in horizons:
+            if origin + h <= len(y_new):
+                preds[h][origin + h - 1] = path[h - 1]
+    return preds
+
+
 # ---------- ARIMA ----------
 def build_arima(y_train, order):
     trend = "n" if order[1] > 0 else "c"
     return ARIMA(y_train, order=order, trend=trend)
 
 
-def fit_arima_grid(y_train, y_val, y_future, candidates):
+def fit_arima_grid(y_train, y_val, y_future, candidates, empty_weeks=None):
     """Ước lượng từng cấu hình trên Train, chấm điểm bằng dự báo một bước trên Validation.
 
     Trả về bảng kết quả (sắp theo RMSE trên Validation) và dict các mô hình đã fit.
+    `empty_weeks`: cờ tuần trống của Validation, các tuần này không được chấm điểm.
     """
     n_val = len(y_val)
+    keep = slice(None) if empty_weeks is None else ~np.asarray(empty_weeks, dtype=bool)
     rows, fits = [], {}
     for order in candidates:
         try:
@@ -59,8 +92,8 @@ def fit_arima_grid(y_train, y_val, y_future, candidates):
         rows.append({
             "order": order,
             "AIC (train)": res.aic,
-            "MAE (val)": mean_absolute_error(y_val, p_val),
-            "RMSE (val)": np.sqrt(mean_squared_error(y_val, p_val)),
+            "MAE (val)": mean_absolute_error(y_val[keep], p_val[keep]),
+            "RMSE (val)": np.sqrt(mean_squared_error(y_val[keep], p_val[keep])),
         })
 
     grid = pd.DataFrame(rows).sort_values("RMSE (val)").reset_index(drop=True)
@@ -80,9 +113,14 @@ def build_sarima(y_train, order, seasonal, period):
     )
 
 
-def fit_sarima_grid(y_train, y_val, y_future, order, seasonal_candidates, period, maxiter=200):
-    """Giữ (p, d, q) của ARIMA tốt nhất, dò các cấu hình mùa vụ (P, D, Q) trên Validation."""
+def fit_sarima_grid(y_train, y_val, y_future, order, seasonal_candidates, period, maxiter=200,
+                    empty_weeks=None):
+    """Giữ (p, d, q) của ARIMA tốt nhất, dò các cấu hình mùa vụ (P, D, Q) trên Validation.
+
+    `empty_weeks`: cờ tuần trống của Validation, các tuần này không được chấm điểm.
+    """
     n_val = len(y_val)
+    keep = slice(None) if empty_weeks is None else ~np.asarray(empty_weeks, dtype=bool)
     rows, fits = [], {}
     for seasonal in seasonal_candidates:
         try:
@@ -98,8 +136,8 @@ def fit_sarima_grid(y_train, y_val, y_future, order, seasonal_candidates, period
         rows.append({
             "seasonal (P,D,Q)": seasonal,
             "AIC (train)": res.aic,
-            "MAE (val)": mean_absolute_error(y_val, p_val),
-            "RMSE (val)": np.sqrt(mean_squared_error(y_val, p_val)),
+            "MAE (val)": mean_absolute_error(y_val[keep], p_val[keep]),
+            "RMSE (val)": np.sqrt(mean_squared_error(y_val[keep], p_val[keep])),
         })
 
     grid = pd.DataFrame(rows).sort_values("RMSE (val)").reset_index(drop=True)

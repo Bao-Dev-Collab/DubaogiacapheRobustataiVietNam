@@ -5,9 +5,13 @@ from scipy import stats
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 
 
-def evaluate(y_true, y_pred, model_name):
+def evaluate(y_true, y_pred, model_name, empty_weeks=None):
+    """Tính MAE, RMSE, MAPE; bỏ các tuần có cờ True trong `empty_weeks` (tuần không có giá thật)."""
     y_true = np.asarray(y_true, dtype=float)
     y_pred = np.asarray(y_pred, dtype=float)
+    if empty_weeks is not None:
+        keep = ~np.asarray(empty_weeks, dtype=bool)
+        y_true, y_pred = y_true[keep], y_pred[keep]
     mae = mean_absolute_error(y_true, y_pred)
     rmse = np.sqrt(mean_squared_error(y_true, y_pred))
     mape = np.mean(np.abs((y_true - y_pred) / np.maximum(np.abs(y_true), 1e-8))) * 100
