@@ -46,4 +46,7 @@ desktop.ini
 # ==============================
 *.tmp
 *.bak
+_backup_autofix_*/
 NoteBook/arima_sarima_*.csv
+NoteBook/all_model_*.csv
+NoteBook/diebold_mariano_results.csv

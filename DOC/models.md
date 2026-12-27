@@ -148,7 +148,7 @@ Các giá trị này được **dò lưới 1.152 tổ hợp trên Validation** 
 | 15 đặc trưng khác | 0,010–0,044 |
 | `resid_lag_1`, `usd_eow_minus_mean_lag1` | 0 (không được dùng) |
 
-Theo nhóm: 6 đặc trưng liên quan giá London chiếm khoảng 43 %, biến động giá nội địa khoảng 27 %, 6 đặc trưng STL khoảng 12 %, thời tiết khoảng 11 %, tỷ giá và dầu khoảng 8 %.
+Theo nhóm: 6 đặc trưng liên quan giá London chiếm khoảng 43 %, biến động giá nội địa khoảng 27 %, 6 đặc trưng STL khoảng 12 %, thời tiết khoảng 11 %, tỷ giá và dầu khoảng 8 % (tổng 101 % do làm tròn).
 
 Tỷ trọng của nhiệt độ có thể chỉ là trùng hợp: các tuần nóng nhất trong Train gần như trùng với cú sốc giá tháng 4–5/2024 (mục 15.4 của notebook).
 

@@ -5,6 +5,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+from statsmodels.tools.sm_exceptions import ConvergenceWarning
 from statsmodels.tsa.arima.model import ARIMA
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 from statsmodels.tsa.stattools import adfuller
@@ -26,9 +27,10 @@ def one_step_ahead(res_train, y_new):
     Tham số của mô hình được giữ nguyên (đã ước lượng trên Train).
     Giá thực tế của các tuần trước được đưa dần vào trạng thái mô hình.
     """
-    extended = res_train.append(y_new, refit=False)
+    y_arr = np.asarray(y_new, dtype=float)
+    extended = res_train.append(y_arr, refit=False)
     start = int(res_train.nobs)
-    pred = extended.get_prediction(start=start, end=start + len(y_new) - 1)
+    pred = extended.get_prediction(start=start, end=start + len(y_arr) - 1)
     return np.asarray(pred.predicted_mean, dtype=float)
 
 
@@ -40,7 +42,8 @@ def multi_step_forecast(res_train, y_known, steps, alpha=0.05):
     Tham số giữ nguyên như đã ước lượng trên Train.
     Trả về (dự báo, cận dưới, cận trên) của khoảng dự báo 1 - alpha.
     """
-    res = res_train.append(y_known, refit=False) if len(y_known) else res_train
+    y_k = np.asarray(y_known, dtype=float)
+    res = res_train.append(y_k, refit=False) if len(y_k) else res_train
     forecast = res.get_forecast(steps=steps)
     interval = np.asarray(forecast.conf_int(alpha=alpha), dtype=float)
     return np.asarray(forecast.predicted_mean, dtype=float), interval[:, 0], interval[:, 1]
@@ -53,12 +56,13 @@ def rolling_h_step(res_train, y_new, horizons):
     kể từ cuối Train để NaN, vì tham số đã được ước lượng trên toàn bộ Train.
     Với h = 1, kết quả trùng với `one_step_ahead`.
     """
-    preds = {h: np.full(len(y_new), np.nan) for h in horizons}
-    for origin in range(len(y_new)):
-        res = res_train.append(y_new[:origin], refit=False) if origin else res_train
+    y_arr = np.asarray(y_new, dtype=float)
+    preds = {h: np.full(len(y_arr), np.nan) for h in horizons}
+    for origin in range(len(y_arr)):
+        res = res_train.append(y_arr[:origin], refit=False) if origin else res_train
         path = np.asarray(res.forecast(max(horizons)), dtype=float)
         for h in horizons:
-            if origin + h <= len(y_new):
+            if origin + h <= len(y_arr):
                 preds[h][origin + h - 1] = path[h - 1]
     return preds
 
@@ -66,26 +70,29 @@ def rolling_h_step(res_train, y_new, horizons):
 # ---------- ARIMA ----------
 def build_arima(y_train, order):
     trend = "n" if order[1] > 0 else "c"
-    return ARIMA(y_train, order=order, trend=trend)
+    return ARIMA(np.asarray(y_train, dtype=float), order=order, trend=trend)
 
 
-def fit_arima_grid(y_train, y_val, y_future, candidates, empty_weeks=None):
-    """Ước lượng từng cấu hình trên Train, chấm điểm bằng dự báo một bước trên Validation.
+def fit_arima_grid(y_train, y_val, candidates, empty_weeks=None):
+    """Ước lượng từng cấu hình trên Train, chấm điểm bằng dự báo một bước CHỈ trên Validation.
 
+    Không nhận dữ liệu Test để đảm bảo tách biệt hoàn toàn quá trình chọn siêu tham số.
     Trả về bảng kết quả (sắp theo RMSE trên Validation) và dict các mô hình đã fit.
-    `empty_weeks`: cờ tuần trống của Validation, các tuần này không được chấm điểm.
     """
-    n_val = len(y_val)
+    y_val = np.asarray(y_val, dtype=float)
     keep = slice(None) if empty_weeks is None else ~np.asarray(empty_weeks, dtype=bool)
     rows, fits = [], {}
     for order in candidates:
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ConvergenceWarning)
                 res = build_arima(y_train, order).fit()
-                p_val = one_step_ahead(res, y_future)[:n_val]
+                converged = bool(getattr(res, "mle_retvals", {}).get("converged", True))
+                if any(issubclass(w.category, ConvergenceWarning) for w in caught):
+                    converged = False
+                p_val = one_step_ahead(res, y_val)
         except Exception as exc:
-            print(f"Bỏ qua ARIMA{order}: {type(exc).__name__}")
+            print(f"Bỏ qua ARIMA{order}: {type(exc).__name__}: {exc}")
             continue
 
         fits[order] = res
@@ -94,8 +101,11 @@ def fit_arima_grid(y_train, y_val, y_future, candidates, empty_weeks=None):
             "AIC (train)": res.aic,
             "MAE (val)": mean_absolute_error(y_val[keep], p_val[keep]),
             "RMSE (val)": np.sqrt(mean_squared_error(y_val[keep], p_val[keep])),
+            "converged": converged,
         })
 
+    if not rows:
+        raise RuntimeError("Không có cấu hình ARIMA nào ước lượng thành công.")
     grid = pd.DataFrame(rows).sort_values("RMSE (val)").reset_index(drop=True)
     return grid, fits
 
@@ -104,7 +114,7 @@ def fit_arima_grid(y_train, y_val, y_future, candidates, empty_weeks=None):
 def build_sarima(y_train, order, seasonal, period):
     trend = "n" if order[1] > 0 or seasonal[1] > 0 else "c"
     return SARIMAX(
-        y_train,
+        np.asarray(y_train, dtype=float),
         order=order,
         seasonal_order=(*seasonal, period),
         trend=trend,
@@ -113,23 +123,26 @@ def build_sarima(y_train, order, seasonal, period):
     )
 
 
-def fit_sarima_grid(y_train, y_val, y_future, order, seasonal_candidates, period, maxiter=200,
+def fit_sarima_grid(y_train, y_val, order, seasonal_candidates, period, maxiter=200,
                     empty_weeks=None):
-    """Giữ (p, d, q) của ARIMA tốt nhất, dò các cấu hình mùa vụ (P, D, Q) trên Validation.
+    """Giữ (p, d, q) của ARIMA tốt nhất, dò cấu hình mùa vụ (P, D, Q) CHỈ trên Validation.
 
-    `empty_weeks`: cờ tuần trống của Validation, các tuần này không được chấm điểm.
+    Không nhận dữ liệu Test để đảm bảo tách biệt hoàn toàn quá trình chọn siêu tham số.
     """
-    n_val = len(y_val)
+    y_val = np.asarray(y_val, dtype=float)
     keep = slice(None) if empty_weeks is None else ~np.asarray(empty_weeks, dtype=bool)
     rows, fits = [], {}
     for seasonal in seasonal_candidates:
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ConvergenceWarning)
                 res = build_sarima(y_train, order, seasonal, period).fit(disp=False, maxiter=maxiter)
-                p_val = one_step_ahead(res, y_future)[:n_val]
+                converged = bool(getattr(res, "mle_retvals", {}).get("converged", True))
+                if any(issubclass(w.category, ConvergenceWarning) for w in caught):
+                    converged = False
+                p_val = one_step_ahead(res, y_val)
         except Exception as exc:
-            print(f"Bỏ qua seasonal {seasonal}: {type(exc).__name__}")
+            print(f"Bỏ qua seasonal {seasonal}: {type(exc).__name__}: {exc}")
             continue
 
         fits[seasonal] = res
@@ -138,7 +151,10 @@ def fit_sarima_grid(y_train, y_val, y_future, order, seasonal_candidates, period
             "AIC (train)": res.aic,
             "MAE (val)": mean_absolute_error(y_val[keep], p_val[keep]),
             "RMSE (val)": np.sqrt(mean_squared_error(y_val[keep], p_val[keep])),
+            "converged": converged,
         })
 
+    if not rows:
+        raise RuntimeError("Không có cấu hình SARIMA nào ước lượng thành công.")
     grid = pd.DataFrame(rows).sort_values("RMSE (val)").reset_index(drop=True)
     return grid, fits

@@ -71,7 +71,8 @@ Riêng ARIMA và SARIMA có thêm dự báo nhiều bước (mục 12.2 của no
 | Biến `domestic_london_price_gap_vnd_kg` tính từ giá mục tiêu | Loại khỏi tập biến đầu vào |
 | STL dùng LOESS hai phía, nhìn được cả tương lai | STL cho mẫu tuần t chỉ chạy trên `y[:t]` (`build_diff_causal_dataset`, `make_diff_stl_features`) |
 | Thay đổi giá trễ, giá trừ trung bình trượt dùng dữ liệu tuần t | Tất cả tính trên lịch sử đến t−1; nhãn Δy_t chỉ dùng để huấn luyện |
-| Chọn cấu hình bằng Test | Mọi lựa chọn chỉ dựa vào Train và Validation |
+| Tuần trống tạo nhãn giả `Δy = 0` và cú nhảy 2 tuần giả dạng 1 tuần | Loại các mẫu mà tuần `pos` hoặc `pos−1` là `is_empty_week` khỏi `build_diff_causal_dataset` và quá trình refit |
+| Chọn cấu hình bằng Test | Mọi lựa chọn chỉ dựa vào Train và Validation (`fit_arima_grid`, `fit_sarima_grid`, `tune_xgb.py` không nhận Test) |
 | Kết quả phụ thuộc ngẫu nhiên | `random_state = 42` cho XGBoost |
 
 **Cách kiểm tra:** chọn nhiều mốc thời gian, thay đổi toàn bộ dữ liệu sau mốc đó rồi chạy lại. Chuỗi tuần và dự báo trước mốc không đổi, tức là không dùng thông tin tương lai.
@@ -80,5 +81,5 @@ Riêng ARIMA và SARIMA có thêm dự báo nhiều bước (mục 12.2 của no
 
 ## 5. Tái lập kết quả
 
-- Bản hiện tại chạy lại toàn bộ notebook cho cùng bảng kết quả trên macOS (Python 3.13, statsmodels 0.15, xgboost 3.4); chưa chạy lại trên Google Colab.
-- ARIMA, SARIMA tái lập chính xác. STL-XGBoost có thể lệch nhỏ giữa máy do phiên bản `xgboost`; Test MAE trên máy này là 1.354.
+- Đã bổ sung `src/tune_xgb.py` và mục 15.5 (`diebold_mariano_test` kèm hiệu chỉnh HLN) trong notebook để chạy tái lập toàn bộ.
+- ARIMA, SARIMA tái lập chính xác. STL-XGBoost có thể lệch nhỏ giữa máy do phiên bản `xgboost`; cần chạy lại `Restart & Run All` sau khi cập nhật `src/`.

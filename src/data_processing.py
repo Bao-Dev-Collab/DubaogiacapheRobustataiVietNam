@@ -29,6 +29,8 @@ EOW_COLUMNS = [
     "usd_vnd_rate",
     "brent_price_usd_barrel",
 ]
+# Các cột cần tổng theo tuần (thay vì lấy trung bình ngày)
+SUM_AGG_COLUMNS = {"precipitation_sum"}
 
 REQUIRED_COLUMNS = {
     "date", "split", "province", "commodity", TARGET_COLUMN,
@@ -131,6 +133,7 @@ def fill_missing(df, target_col=TARGET_COLUMN):
 def drop_duplicates(df):
     """Loại dòng trùng hoàn toàn và trùng khóa (date, province)."""
     df = df.copy()
+    df = df.sort_values(["province", "date"]).reset_index(drop=True)
 
     duplicate_rows = int(df.duplicated().sum())
     print(f"Số bản ghi trùng hoàn toàn: {duplicate_rows}")
@@ -150,29 +153,80 @@ def drop_duplicates(df):
     return df
 
 
-# ---------- 5. Chuẩn hóa chuỗi thời gian ----------
-def to_weekly(df, target_col=TARGET_COLUMN, exog_cols=EXOG_COLUMNS, freq="W-FRI", limit=2, eow_cols=None):
-    """Trung bình các tỉnh theo ngày, resample sang tuần, điền khoảng trống ngắn chỉ từ quá khứ.
+# ---------- 5. Kiểm tra nhanh bất thường giá ngày ----------
+def detect_daily_anomalies(df, target_col=TARGET_COLUMN, jump_threshold=8000):
+    """Liệt kê các ngày có biến động giá trung bình ngày vượt ngưỡng hoặc rơi vào cuối tuần."""
+    daily = df.groupby("date").agg(
+        mean_price=(target_col, "mean"),
+        n_provinces=("province", "nunique"),
+    ).sort_index()
+    daily["prev_price"] = daily["mean_price"].shift(1)
+    daily["next_price"] = daily["mean_price"].shift(-1)
+    daily["chg_1d"] = daily["mean_price"] - daily["prev_price"]
+    daily["is_weekend"] = daily.index.day_of_week >= 5
+    mask = daily["chg_1d"].abs().ge(jump_threshold) | daily["is_weekend"]
+    return daily.loc[mask].copy()
 
-    Tuần không có quan sát nào nhận giá trị của tuần gần nhất trước đó, tối đa `limit` tuần
-    liên tiếp. Không nội suy, vì nội suy dùng cả giá tuần sau và gây rò rỉ dữ liệu tương lai.
-    Cột `is_empty_week` đánh dấu các tuần được điền để loại khỏi bước chấm điểm.
+
+# ---------- 6. Chuẩn hóa chuỗi thời gian ----------
+def to_weekly(
+    df,
+    target_col=TARGET_COLUMN,
+    exog_cols=EXOG_COLUMNS,
+    freq="W-FRI",
+    limit=2,
+    eow_cols=None,
+    provinces=None,
+    drop_weekends=False,
+):
+    """Trung bình các tỉnh có dữ liệu theo ngày, resample sang tuần, chỉ điền từ quá khứ.
+
+    - Tuần không có quan sát nào nhận giá trị tuần liền trước (ffill), tối đa `limit` tuần.
+    - Không nội suy hai phía vì sẽ gây rò rỉ dữ liệu tương lai.
+    - Cột `precipitation_sum` (trong SUM_AGG_COLUMNS) được cộng tổng theo tuần; tuần trống
+      được đặt lại thành NaN trước khi ffill để tránh gán nhầm 0 mm.
+    - Cột `is_empty_week` đánh dấu các tuần được điền để loại khỏi huấn luyện Δy và chấm điểm.
     """
+    work = df.copy()
+    if provinces is not None:
+        work = work.loc[work["province"].isin(provinces)].copy()
+        if work.empty:
+            raise ValueError(f"Không có dữ liệu cho danh sách tỉnh: {provinces}")
+    if drop_weekends:
+        work = work.loc[work["date"].dt.day_of_week < 5].copy()
+
     daily = (
-        df.groupby("date")
-          .agg({target_col: "mean", **{c: "mean" for c in exog_cols}})
-          .sort_index()
+        work.groupby("date")
+            .agg({target_col: "mean", **{c: "mean" for c in exog_cols}})
+            .sort_index()
     )
 
-    weekly = daily.resample(freq).mean()
+    weekly_agg = {target_col: "mean"}
+    for col in exog_cols:
+        weekly_agg[col] = "sum" if col in SUM_AGG_COLUMNS else "mean"
+    weekly = daily.resample(freq).agg(weekly_agg)
+
     empty_week = weekly[target_col].isna()
+    # sum() trên tuần không có dòng nào trả về 0.0 -> đổi lại NaN trước khi ffill
+    for col in SUM_AGG_COLUMNS.intersection(weekly.columns):
+        weekly.loc[empty_week, col] = np.nan
+
     weekly = weekly.ffill(limit=limit)
 
     # Loại các tuần còn thiếu dữ liệu sau khi chỉ điền khoảng trống ngắn
     weekly = weekly.dropna(subset=[target_col])
 
+    # Cảnh báo nếu còn khoảng trống tuần sau khi dropna
+    expected_weeks = pd.date_range(weekly.index.min(), weekly.index.max(), freq=freq)
+    missing_after = expected_weeks.difference(weekly.index)
+    if len(missing_after) > 0:
+        print(f"CẢNH BÁO: còn {len(missing_after)} mốc tuần bị thiếu sau ffill(limit={limit}).")
+
     if eow_cols:
-        eow = daily[list(eow_cols)].resample(freq).last().reindex(weekly.index).ffill()
+        # Dùng cùng limit=limit để nhất quán với weekly
+        eow = daily[list(eow_cols)].resample(freq).last().reindex(weekly.index).ffill(limit=limit)
+        if eow.isna().any().any():
+            raise ValueError("Còn giá trị thiếu trong cột eow_* sau khi ffill.")
         for col in eow_cols:
             weekly[f"eow_{col}"] = eow[col]
 
@@ -180,8 +234,14 @@ def to_weekly(df, target_col=TARGET_COLUMN, exog_cols=EXOG_COLUMNS, freq="W-FRI"
     return weekly
 
 
-# ---------- 6. Chia Train / Validation / Test theo thời gian ----------
+# ---------- 7. Chia Train / Validation / Test theo thời gian ----------
 def split_by_time(weekly, val_start="2025-01-01", test_start="2026-01-01"):
+    """Chia chuỗi tuần theo mốc ngày.
+
+    Lưu ý: với W-FRI, tuần 2025-01-03 gồm cả 2024-12-28..31 (train) và 2025-01-01..03 (val);
+    tuần 2026-01-02 gồm cả 2025-12-29..31 (val) và 2026-01-01..02 (test).
+    Nếu muốn tách sạch theo năm, truyền val_start="2025-01-04", test_start="2026-01-03".
+    """
     train = weekly.loc[weekly.index < val_start].copy()
     val = weekly.loc[(weekly.index >= val_start) & (weekly.index < test_start)].copy()
     test = weekly.loc[weekly.index >= test_start].copy()

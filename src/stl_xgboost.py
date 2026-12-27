@@ -6,6 +6,7 @@ from statsmodels.tsa.seasonal import STL
 from xgboost import XGBRegressor
 
 TARGET_COLUMN = "coffee_price_vnd_kg"
+EMPTY_WEEK_COLUMN = "is_empty_week"
 
 # Mùa vụ gần như cố định qua các năm (seasonal lớn, bậc 0) vì Train chỉ có khoảng 5 chu kỳ năm
 STL_PARAMS = dict(seasonal=35, seasonal_deg=0, robust=True)
@@ -88,10 +89,24 @@ def make_diff_stl_features(y_history, exog_history, period=52):
     return features
 
 
-def build_diff_causal_dataset(y_series, exog_df, start_pos=104, period=52):
-    """Xây tập (X, Δy) nhân quả tại vị trí pos (chỉ dùng dữ liệu trước pos)."""
+def build_diff_causal_dataset(y_series, exog_df, start_pos=104, period=52, empty_weeks=None):
+    """Xây tập (X, Δy) nhân quả tại vị trí pos (chỉ dùng dữ liệu trước pos).
+
+    Nếu truyền `empty_weeks`, sẽ bỏ qua các mẫu mà tuần `pos` hoặc `pos-1` là tuần trống,
+    tránh học nhãn giả Δy = 0 hoặc cú nhảy tích lũy 2 tuần giả dạng 1 tuần.
+    """
+    empty = (
+        np.zeros(len(y_series), dtype=bool)
+        if empty_weeks is None
+        else np.asarray(empty_weeks, dtype=bool)
+    )
+    if len(empty) != len(y_series):
+        raise ValueError(f"Độ dài empty_weeks ({len(empty)}) khác y_series ({len(y_series)})")
+
     X_rows, dy_values, dates = [], [], []
     for pos in range(start_pos, len(y_series)):
+        if empty[pos] or empty[pos - 1]:
+            continue
         features = make_diff_stl_features(
             y_series.iloc[:pos], exog_df.iloc[:pos], period=period
         )
@@ -102,7 +117,7 @@ def build_diff_causal_dataset(y_series, exog_df, start_pos=104, period=52):
 
 
 def build_diff_stl_xgb_model(**overrides):
-    """XGBoost tinh chỉnh cho Δy_t nhân quả qua dò lưới trên Validation (RMSE thấp nhất)."""
+    """XGBoost tinh chỉnh cho Δy_t nhân quả (mặc định từ dò lưới trên Validation)."""
     params = dict(
         n_estimators=50,
         max_depth=3,
@@ -120,6 +135,11 @@ def build_diff_stl_xgb_model(**overrides):
     return XGBRegressor(**params)
 
 
+def _clone_xgb_params(model):
+    """Sao chép toàn bộ siêu tham số hiện tại của `model` để refit không bị reset về mặc định."""
+    return dict(model.get_params())
+
+
 def predict_diff_stl_xgb_rolling(
     model,
     history_y,
@@ -130,26 +150,38 @@ def predict_diff_stl_xgb_rolling(
     target_col=TARGET_COLUMN,
     refit_every=None,
     start_pos=104,
+    history_empty_weeks=None,
+    empty_col=EMPTY_WEEK_COLUMN,
 ):
     """Dự báo rolling Δy_t (chỉ dùng ngoại sinh đến t-1) rồi cộng vào giá tuần trước."""
     hist_y = history_y.copy()
     hist_exog = history_exog[exog_columns].copy()
     active_model = model
+    base_params = _clone_xgb_params(model) if refit_every else None
     predictions = []
 
-    # Tích lũy đặc trưng theo từng bước để refit_every không phải chạy lại STL từ đầu
     X_hist, dy_hist = (
-        build_diff_causal_dataset(hist_y, hist_exog, start_pos=start_pos, period=period)
+        build_diff_causal_dataset(
+            hist_y, hist_exog, start_pos=start_pos, period=period, empty_weeks=history_empty_weeks
+        )
         if refit_every
         else (None, None)
     )
     new_rows, new_dys, new_dates = [], [], []
+    prev_is_empty = (
+        bool(np.asarray(history_empty_weeks, dtype=bool)[-1])
+        if history_empty_weeks is not None and len(history_empty_weeks)
+        else False
+    )
 
     for step, (timestamp, row) in enumerate(future_df.iterrows()):
         if refit_every and step > 0 and step % refit_every == 0:
-            X_full = pd.concat([X_hist, pd.DataFrame(new_rows, index=new_dates)])
-            dy_full = pd.concat([dy_hist, pd.Series(new_dys, index=new_dates, name="delta_y")])
-            active_model = build_diff_stl_xgb_model()
+            if new_rows:
+                X_full = pd.concat([X_hist, pd.DataFrame(new_rows, index=new_dates)])
+                dy_full = pd.concat([dy_hist, pd.Series(new_dys, index=new_dates, name="delta_y")])
+            else:
+                X_full, dy_full = X_hist, dy_hist
+            active_model = XGBRegressor(**base_params)
             active_model.fit(X_full, dy_full)
 
         features = make_diff_stl_features(hist_y, hist_exog, period=period)
@@ -158,12 +190,14 @@ def predict_diff_stl_xgb_rolling(
         predictions.append(prev_y + pred_dy)
 
         actual_y = float(row[target_col])
-        if refit_every:
+        cur_is_empty = bool(row[empty_col]) if empty_col in row.index else False
+        if refit_every and not cur_is_empty and not prev_is_empty:
             new_rows.append(features)
             new_dys.append(actual_y - prev_y)
             new_dates.append(timestamp)
 
         hist_y.loc[timestamp] = actual_y
         hist_exog.loc[timestamp] = row[exog_columns]
+        prev_is_empty = cur_is_empty
 
     return pd.Series(predictions, index=future_df.index, name="STL-XGBoost-Diff")

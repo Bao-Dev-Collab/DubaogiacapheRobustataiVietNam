@@ -1,6 +1,6 @@
 # Nguyên tắc làm việc nhóm và quy tắc sử dụng AI
 
-Áp dụng cho mọi thành viên: Tanhlee, Hiệp, Quốc Bảo. Mục tiêu: kết quả tái lập được, lịch sử rõ ràng, không ai phải sửa lại việc người khác đã làm.
+Áp dụng cho mọi thành viên: Lê Thế Anh, Phạm Quốc Bảo, Nguyễn Đức Bình, Nguyễn Hữu Hiệp, Trần Ngọc Thiện. Mục tiêu: kết quả tái lập được, lịch sử rõ ràng, không ai phải sửa lại việc người khác đã làm.
 
 ---
 

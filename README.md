@@ -24,7 +24,7 @@ Hướng chính: **AI dự đoán** · Dữ liệu 2020–2026 · 5 tỉnh Tây 
 
 ```mermaid
 flowchart LR
-    I["<b>INPUT</b><br>Lịch sử giá tuần (trung bình 5 tỉnh)<br>+ biến ngoại sinh đến hết tuần trước<br>London · tỷ giá · dầu Brent · thời tiết"] --> M["<b>MÔ HÌNH</b><br>ARIMA / SARIMA / STL-XGBoost"] --> O["<b>OUTPUT</b><br>Giá cà phê Robusta<br>tuần kế tiếp (VND/kg)"]
+    I["<b>INPUT</b><br>Lịch sử giá tuần (trung bình các tỉnh có dữ liệu)<br>+ biến ngoại sinh đến hết tuần trước<br>London · tỷ giá · dầu Brent · thời tiết"] --> M["<b>MÔ HÌNH</b><br>ARIMA / SARIMA / STL-XGBoost"] --> O["<b>OUTPUT</b><br>Giá cà phê Robusta<br>tuần kế tiếp (VND/kg)"]
 ```
 
 ---
@@ -73,7 +73,7 @@ flowchart LR
     A[(CSV ngày<br>5.445 × 25)] --> B[Làm sạch<br>kiểu dữ liệu, nhãn, giá > 0]
     B --> C[Điền khuyết<br>trung vị train theo tỉnh]
     C --> D[Loại trùng<br>khóa date + province]
-    D --> E[Chuỗi tuần<br>trung bình 5 tỉnh · W-FRI<br>đánh dấu tuần trống]
+    D --> E[Chuỗi tuần<br>trung bình các tỉnh có dữ liệu · W-FRI<br>đánh dấu tuần trống]
     E --> F[(334 tuần × 14 cột)]
     F --> G[Train 261 tuần<br>2020–2024]
     F --> H[Validation 52 tuần<br>2025]
@@ -85,7 +85,7 @@ flowchart LR
 | Làm sạch       | Chuẩn kiểu ngày, số; nhãn tập về chữ thường; loại dòng thiếu ngày/tỉnh/giá hoặc giá ≤ 0 | 0 dòng bị loại            |
 | Điền khuyết   | Không điền biến mục tiêu; biến đầu vào điền trung vị của tập train theo tỉnh               | 0 ô thiếu                  |
 | Loại trùng     | Trùng hoàn toàn và trùng khóa (date, province)                                                       | 0 dòng trùng               |
-| Chuỗi tuần     | Trung bình 5 tỉnh theo ngày → resample tuần (thứ Sáu). Tuần không có giá lấy giá tuần trước (tối đa 2 tuần), được gắn cờ `is_empty_week` và **không dùng để chấm điểm** | 334 tuần, trong đó 8 tuần trống |
+| Chuỗi tuần     | Trung bình các tỉnh có dữ liệu theo ngày → resample tuần (thứ Sáu; lượng mưa `precipitation_sum` cộng tổng, các biến khác lấy trung bình). Tuần không có giá lấy giá tuần trước (tối đa 2 tuần), được gắn cờ `is_empty_week` và **không dùng để chấm điểm** | 334 tuần, trong đó 8 tuần trống |
 | Kiểm tra thời gian | Mốc tuần tăng dần, không trùng, không thiếu; dữ liệu ngày có 12 khoảng trống dài hơn 4 ngày | Đạt |
 | Chọn biến vào | 9 biến ngoại sinh và 3 giá trị cuối tuần (London, tỷ giá, Brent); bỏ `domestic_london_price_gap_vnd_kg` vì tính từ giá mục tiêu (rò rỉ) | 1 mục tiêu + 12 biến + 1 cờ |
 | Chia tập        | Theo thời gian, không xáo trộn | 261 / 52 / 21 tuần (chấm điểm 48 tuần Validation, 20 tuần Test) |
@@ -275,8 +275,9 @@ Tín hiệu cuối tuần gồm giá London, tỷ giá và dầu Brent của ng�
 **Tài liệu chi tiết:** [Quy trình](DOC/workflow.md) · [Mô hình](DOC/models.md) · [Tham số](DOC/parameters.md) · [Kiểm chứng](DOC/validation.md) · [Đánh giá](DOC/evaluation.md) · [Quy tắc nhóm và AI](DOC/rules.md) · [Cơ sở lý thuyết](DOC/baseTheory_STL-XGBoost.docx)
 
 ```
-VegetableStock/
+DubaogiacapheRobustataiVietNam/
 ├── README.md
+├── requirements.txt                    Danh sách thư viện cần cài đặt
 ├── NoteBook/
 │   ├── Agriculture_Prediction.ipynb      Notebook chính, đã chạy sẵn kèm output (demo)
 │   └── images/                           Biểu đồ trích từ notebook, dùng trong README và DOC/
@@ -292,7 +293,8 @@ VegetableStock/
 │   ├── data_processing.py                Nạp, làm sạch, điền khuyết, loại trùng, chuỗi tuần, chia tập
 │   ├── evaluation.py                     MAE, RMSE, MAPE (bỏ tuần không có giá), kiểm định Diebold-Mariano
 │   ├── arima_sarima.py                   ADF, dự báo một bước và nhiều bước, dò lưới ARIMA / SARIMA
-│   └── stl_xgboost.py                    Đặc trưng STL, tập huấn luyện, XGBoost, dự báo rolling
+│   ├── stl_xgboost.py                    Đặc trưng STL, tập huấn luyện, XGBoost, dự báo rolling
+│   └── tune_xgb.py                       Dò lưới siêu tham số XGBoost tái lập trên Validation
 └── VNCoffeePrice_mendeley_package_EN_v5 2/
     └── vietnam_coffee_price_dataset.csv  Dữ liệu đầu vào
 ```
@@ -300,7 +302,7 @@ VegetableStock/
 **Cài đặt** (Python 3.10+)
 
 ```bash
-pip install pandas numpy matplotlib statsmodels xgboost scikit-learn jupyter
+pip install -r requirements.txt
 ```
 
 macOS cần thêm OpenMP cho `xgboost`:

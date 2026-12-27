@@ -18,7 +18,7 @@ Ba loại "con số" xuất hiện trong ba mô hình, khác nhau về ai quyế
 | Tiêu chí chọn cấu hình | RMSE trên Validation thấp nhất | ARIMA, SARIMA, STL-XGBoost | Chọn (1,1,0), (0,0,1,52) và cấu hình XGBoost 50 cây |
 | Mức ý nghĩa hệ số | p < 0,05 | Đọc summary ARIMA, SARIMA | `ma.S.L52` p = 0,385 → không có ý nghĩa |
 | Số tuần lịch sử tối thiểu cho STL | 2 × period = 104 | `make_diff_stl_features` | Tập huấn luyện XGBoost bắt đầu từ tuần 104 → 157 mẫu |
-| Điền tuần không có giá | ≤ 2 tuần liên tiếp | `to_weekly` | Lấy giá tuần trước, không nội suy; 8 tuần được gắn cờ `is_empty_week` và không dùng để chấm điểm |
+| Điền tuần không có giá | ≤ 2 tuần liên tiếp | `to_weekly` | Lấy giá tuần trước (cùng giới hạn cho `eow_*`), không nội suy; 8 tuần được gắn cờ `is_empty_week`, loại khỏi tập huấn luyện `Δy` và không dùng để chấm điểm |
 | Mốc chia tập | 01/01/2025 và 01/01/2026 | `split_by_time` | 261 / 52 / 21 tuần (chấm 48 tuần Validation, 20 tuần Test) |
 
 ---
@@ -190,6 +190,6 @@ Tóm tắt bằng **tầm quan trọng đặc trưng** (trên tập Train 2020�
 | SARIMA | Kém ARIMA | Θ₁ không có ý nghĩa (p = 0,385) | Bỏ thành phần mùa vụ, hoặc thử s khác 52 |
 | STL-XGBoost | Chỉ có 157 mẫu đầu vào khi gộp trung bình 5 tỉnh | `start_pos` = 104, tổng hợp trung bình vùng | Thử mô hình Global Panel theo từng tỉnh để tăng lên ~600–700 mẫu |
 | STL-XGBoost | `resid_lag_1` và `usd_eow_minus_mean_lag1` không được dùng | Bộ 25 đặc trưng | Có thể thử bỏ 2 đặc trưng này, so trên Validation |
-| STL-XGBoost | Siêu tham số chưa dò lại sau khi chuyển STL sang log giá | Bảng 4.2 | Dò lại lưới trên Validation |
+| STL-XGBoost | Thiếu script dò lưới tái lập trong repo trước đây | Bảng 4.2 | Đã bổ sung `src/tune_xgb.py` để dò lại lưới trên Validation (không chạm Test) |
 
 Nguyên tắc tinh chỉnh: thay đổi siêu tham số → huấn luyện lại trên Train → đo trên Validation → chọn cấu hình tốt nhất → báo cáo một lần duy nhất trên Test.
