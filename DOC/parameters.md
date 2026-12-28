@@ -15,9 +15,9 @@ Ba loại "con số" xuất hiện trong ba mô hình, khác nhau về ai quyế
 | Ngưỡng | Giá trị | Dùng ở đâu | Kết quả |
 |---|---|---|---|
 | Mức ý nghĩa ADF | α = 0,05 | Chọn bậc sai phân d | p chuỗi gốc = 0,997 > 0,05 → không dừng; p sai phân < 0,001 → dừng → **d = 1** |
-| Tiêu chí chọn cấu hình | RMSE trên Validation thấp nhất | ARIMA, SARIMA, STL-XGBoost | Chọn (1,1,0), (0,0,1,52) và cấu hình XGBoost 50 cây |
+| Tiêu chí chọn cấu hình | RMSE trên Validation thấp nhất | ARIMA, SARIMA, STL-XGBoost | Chọn (1,1,0), (0,0,1,52) và cấu hình XGBoost 80 cây |
 | Mức ý nghĩa hệ số | p < 0,05 | Đọc summary ARIMA, SARIMA | `ma.S.L52` p = 0,385 → không có ý nghĩa |
-| Số tuần lịch sử tối thiểu cho STL | 2 × period = 104 | `make_diff_stl_features` | Tập huấn luyện XGBoost bắt đầu từ tuần 104 → 157 mẫu |
+| Số tuần lịch sử tối thiểu cho STL | 2 × period = 104 | `make_diff_stl_features` | Tập huấn luyện XGBoost bắt đầu từ tuần 104, bỏ 5 mẫu dính tuần trống → 152 mẫu |
 | Điền tuần không có giá | ≤ 2 tuần liên tiếp | `to_weekly` | Lấy giá tuần trước (cùng giới hạn cho `eow_*`), không nội suy; 8 tuần được gắn cờ `is_empty_week`, loại khỏi tập huấn luyện `Δy` và không dùng để chấm điểm |
 | Mốc chia tập | 01/01/2025 và 01/01/2026 | `split_by_time` | 261 / 52 / 21 tuần (chấm 48 tuần Validation, 20 tuần Test) |
 
@@ -108,7 +108,7 @@ Mô hình dự báo **mức thay đổi giá** Δy_t = y_t − y_{t−1} rồi c
 | Siêu tham số | Giá trị | Ý nghĩa |
 |---|---:|---|
 | `period` | 52 | Chu kỳ mùa vụ (tuần) |
-| Thang đo | log(giá) | Biên độ dao động tăng theo mặt bằng giá. Đổi từ giá gốc sang log cùng hai dòng dưới: RMSE Validation trung bình 12 seed giảm từ 3.824 xuống 3.576 |
+| Thang đo | log(giá) | Biên độ dao động tăng theo mặt bằng giá. Đổi từ giá gốc sang log cùng hai dòng dưới: RMSE Validation trung bình 12 seed giảm từ 3.824 xuống 3.576 (đo với cấu hình 50 cây trước đây) |
 | `seasonal` | 35 | Mùa vụ gần như giống nhau giữa các năm (trước đây để mặc định 7) |
 | `seasonal_deg` | 0 | Làm trơn mùa vụ bằng trung bình, không bám theo xu hướng riêng của từng năm (trước đây để mặc định 1) |
 | `robust` | True | Dùng trọng số robustness, giảm ảnh hưởng của điểm bất thường lên trend và seasonal |
@@ -125,20 +125,20 @@ Mô hình dự báo **mức thay đổi giá** Δy_t = y_t − y_{t−1} rồi c
 
 | Siêu tham số | Giá trị | Vai trò | Tác dụng chống quá khớp |
 |---|---:|---|---|
-| `n_estimators` | 50 | Số cây (số vòng boosting) | Ít cây → mô hình đơn giản |
+| `n_estimators` | 80 | Số cây (số vòng boosting) | Ít cây → mô hình đơn giản |
 | `max_depth` | 3 | Độ sâu tối đa mỗi cây (≤ 8 lá) | Giới hạn tương tác sâu |
 | `min_child_weight` | 5 | Tổng Hessian tối thiểu ở một lá | Lá phải có đủ mẫu, không bám vài điểm lẻ |
-| `learning_rate` (η) | 0,1 | Hệ số co mỗi cây đóng góp | Cân bằng tốc độ học với 50 cây |
+| `learning_rate` (η) | 0,05 | Hệ số co mỗi cây đóng góp | Cân bằng tốc độ học với 80 cây |
 | `subsample` | 0,85 | Tỷ lệ mẫu ngẫu nhiên cho mỗi cây | < 1 giảm phương sai |
 | `colsample_bytree` | 0,85 | Tỷ lệ đặc trưng cho mỗi cây | Giảm lệ thuộc vào một biến đơn lẻ |
 | `reg_alpha` (α) | 0,1 | Điều chuẩn L1 trên giá trị lá | Kéo giá trị lá về 0 |
 | `reg_lambda` (λ) | 1,0 | Điều chuẩn L2 trên giá trị lá | Làm trơn giá trị lá |
 | `gamma` (γ) | 0 (mặc định) | Độ lợi tối thiểu để tách một nút | |
 | `objective` | reg:squarederror | Hàm mất mát bình phương | Tối ưu trực tiếp theo RMSE trên Validation |
-| `refit_every` | None | Không huấn luyện lại khi rolling (trước đây 13 tuần) | Chọn trên Validation: RMSE 3.486 so với 3.839 khi huấn luyện lại mỗi 13 tuần |
+| `refit_every` | None | Không huấn luyện lại khi rolling (trước đây 13 tuần) | Chọn trên Validation: RMSE 3.470 so với 3.832 khi huấn luyện lại mỗi 13 tuần |
 | `random_state` | 42 | Hạt giống ngẫu nhiên | Tái lập kết quả |
 
-Các giá trị này được **chọn qua dò lưới trên Validation** (tiêu chí RMSE thấp nhất với bộ đặc trưng nhân quả trễ t−1 + cuối tuần t−1), chưa dò lại sau khi chuyển STL sang log giá.
+Các giá trị này được **chọn qua dò lưới 144 tổ hợp trên Validation** bằng `src/tune_xgb.py` (tiêu chí RMSE thấp nhất với bộ đặc trưng nhân quả trễ t−1 + cuối tuần t−1). Vì 80 là số cây lớn nhất trong lưới, nhóm đã thử thêm 100–200 cây với bước học 0,03, 0,05 và 0,1, cũng chỉ trên Validation: không cấu hình nào tốt hơn (RMSE thấp nhất 3.476 so với 3.470).
 
 Hàm mục tiêu mà XGBoost tối thiểu hoá (xem chương lý thuyết 2.3.2):
 
@@ -148,13 +148,13 @@ với T_k số lá và w_k giá trị lá của cây k; loss ở đây là (Δy 
 
 ### 4.3 Tham số (mô hình học được)
 
-XGBoost không có vài hệ số như ARIMA mà có **50 cây**, mỗi cây tối đa 8 lá (độ sâu 3) trên **25 đặc trưng** (chỉ dùng dữ liệu đến hết tuần t−1). Tham số học được gồm:
+XGBoost không có vài hệ số như ARIMA mà có **80 cây**, mỗi cây tối đa 8 lá (độ sâu 3) trên **25 đặc trưng** (chỉ dùng dữ liệu đến hết tuần t−1). Tham số học được gồm:
 
 | Thành phần | Mô tả | Số lượng |
 |---|---|---|
-| Đặc trưng chia tại mỗi nút | Biến nào được dùng để rẽ nhánh | ≤ 7 nút × 50 cây |
-| **Ngưỡng chia** (split threshold) | Giá trị so sánh tại nút, ví dụ `spread_eow_lag1 ≤ −12.000` | ≤ 7 × 50 |
-| Giá trị lá (leaf weight) | Số cộng vào dự báo Δŷ khi mẫu rơi vào lá đó, nhân với η | ≤ 8 × 50 |
+| Đặc trưng chia tại mỗi nút | Biến nào được dùng để rẽ nhánh | ≤ 7 nút × 80 cây |
+| **Ngưỡng chia** (split threshold) | Giá trị so sánh tại nút, ví dụ `spread_eow_lag1 ≤ −12.000` | ≤ 7 × 80 |
+| Giá trị lá (leaf weight) | Số cộng vào dự báo Δŷ khi mẫu rơi vào lá đó, nhân với η | ≤ 8 × 80 |
 
 Dự báo Δŷ = giá trị khởi tạo + η · Σ (giá trị lá mà mẫu rơi vào ở mỗi cây); giá dự báo = y_{t−1} + Δŷ.
 
@@ -162,23 +162,23 @@ Tóm tắt bằng **tầm quan trọng đặc trưng** (trên tập Train 2020�
 
 | Đặc trưng | Tầm quan trọng |
 |---|---:|
-| `spread_eow_lag1` | 0,1917 |
-| `temp_mean_lag1` | 0,0981 |
-| `price_minus_ma_52` | 0,0664 |
-| `london_eow_minus_mean_lag1` | 0,0661 |
-| `london_eow_chg_1w_lag1` | 0,0600 |
-| `price_diff_lag_1` | 0,0505 |
-| `london_vnd_chg_1w_lag1` | 0,0479 |
-| `spread_lag_1` | 0,0465 |
-| `price_minus_ma_4` | 0,0436 |
-| `price_diff_lag_4` | 0,0411 |
-| `resid_lag_4` | 0,0409 |
-| `usd_vnd_chg_1w_lag1` | 0,0375 |
-| `price_diff_lag_2` | 0,0322 |
-| 10 đặc trưng khác (`trend_slope_13`, `brent_eow_minus_mean_lag1`, `price_minus_ma_13`, `seasonal_diff`, `resid_lag_52`, `london_vnd_chg_4w_lag1`, `trend_chg_4`, `brent_chg_1w_lag1`, `precip_sum_lag1`, `price_diff_lag_13`) | 0,0097–0,0295 |
-| 2 đặc trưng không được dùng (`resid_lag_1`, `usd_eow_minus_mean_lag1`) | 0,0000 |
+| `spread_eow_lag1` | 0,1401 |
+| `temp_mean_lag1` | 0,0930 |
+| `london_eow_minus_mean_lag1` | 0,0709 |
+| `london_eow_chg_1w_lag1` | 0,0631 |
+| `spread_lag_1` | 0,0561 |
+| `london_vnd_chg_1w_lag1` | 0,0553 |
+| `usd_vnd_chg_1w_lag1` | 0,0516 |
+| `price_minus_ma_52` | 0,0474 |
+| `price_diff_lag_4` | 0,0473 |
+| `price_diff_lag_2` | 0,0445 |
+| `price_diff_lag_1` | 0,0441 |
+| `resid_lag_4` | 0,0436 |
+| `price_minus_ma_4` | 0,0377 |
+| 11 đặc trưng khác (`price_diff_lag_13`, `price_minus_ma_13`, `trend_slope_13`, `trend_chg_4`, `resid_lag_1`, `seasonal_diff`, `precip_sum_lag1`, `resid_lag_52`, `brent_eow_minus_mean_lag1`, `london_vnd_chg_4w_lag1`, `brent_chg_1w_lag1`) | 0,0045–0,0344 |
+| 1 đặc trưng không được dùng (`usd_eow_minus_mean_lag1`) | 0,0000 |
 
-Đọc: chênh lệch giữa giá nội địa và giá London cuối tuần trước (`spread_eow_lag1`) quan trọng nhất, khoảng 19 %. Nhóm 5 đặc trưng cuối tuần t−1 chiếm tổng cộng khoảng 35 %, nhóm 6 đặc trưng STL khoảng 12 %. Nhiệt độ đứng thứ hai nhưng có thể chỉ là trùng hợp với cú sốc giá tháng 4–5/2024 (mục 15.4 của notebook).
+Đọc: chênh lệch giữa giá nội địa và giá London cuối tuần trước (`spread_eow_lag1`) quan trọng nhất, khoảng 14 %. Nhóm 5 đặc trưng cuối tuần t−1 chiếm tổng cộng khoảng 29 %, nhóm 6 đặc trưng STL khoảng 14 %. Nhiệt độ đứng thứ hai nhưng có thể chỉ là trùng hợp với cú sốc giá tháng 4–5/2024 (mục 15.4 của notebook).
 
 ---
 
@@ -188,8 +188,8 @@ Tóm tắt bằng **tầm quan trọng đặc trưng** (trên tập Train 2020�
 |---|---|---|---|
 | ARIMA | ≈ Naive | φ₁ nhỏ (0,099) | Chuỗi gần bước ngẫu nhiên, ARIMA đơn biến không cải thiện được nhiều; chấp nhận làm baseline |
 | SARIMA | Kém ARIMA | Θ₁ không có ý nghĩa (p = 0,385) | Bỏ thành phần mùa vụ, hoặc thử s khác 52 |
-| STL-XGBoost | Chỉ có 157 mẫu đầu vào khi gộp trung bình 5 tỉnh | `start_pos` = 104, tổng hợp trung bình vùng | Thử mô hình Global Panel theo từng tỉnh để tăng lên ~600–700 mẫu |
-| STL-XGBoost | `resid_lag_1` và `usd_eow_minus_mean_lag1` không được dùng | Bộ 25 đặc trưng | Có thể thử bỏ 2 đặc trưng này, so trên Validation |
-| STL-XGBoost | Thiếu script dò lưới tái lập trong repo trước đây | Bảng 4.2 | Đã bổ sung `src/tune_xgb.py` để dò lại lưới trên Validation (không chạm Test) |
+| STL-XGBoost | Chỉ có 152 mẫu huấn luyện khi gộp trung bình các tỉnh | `start_pos` = 104, tổng hợp trung bình vùng | Thử mô hình Global Panel theo từng tỉnh để tăng lên ~600–700 mẫu |
+| STL-XGBoost | `usd_eow_minus_mean_lag1` không được dùng | Bộ 25 đặc trưng | Có thể thử bỏ đặc trưng này, so trên Validation |
+| STL-XGBoost | Lưới dò còn nhỏ (144 tổ hợp) | Bảng 4.2 | Mở rộng `PARAM_GRID` trong `src/tune_xgb.py`, so trên Validation (không chạm Test) |
 
 Nguyên tắc tinh chỉnh: thay đổi siêu tham số → huấn luyện lại trên Train → đo trên Validation → chọn cấu hình tốt nhất → báo cáo một lần duy nhất trên Test.

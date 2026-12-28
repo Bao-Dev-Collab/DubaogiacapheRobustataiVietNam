@@ -20,7 +20,7 @@ Số có dấu † được tính thêm từ dự báo của notebook, không in
 
 | Mô hình | MAE | RMSE | MAPE |
 |---|---:|---:|---:|
-| **STL-XGBoost** | **2.788** | **3.486** | **2,44 %** |
+| **STL-XGBoost** | **2.782** | **3.470** | **2,44 %** |
 | Naive | 3.679 | 4.908 | 3,28 % |
 | ARIMA(1,1,0) | 3.683 | 4.877 | 3,28 % |
 | SARIMA(1,1,0)(0,0,1,52) | 3.854 | 4.962 | 3,42 % |
@@ -29,19 +29,21 @@ Số có dấu † được tính thêm từ dự báo của notebook, không in
 
 | Mô hình | MAE | RMSE | MAPE |
 |---|---:|---:|---:|
-| **STL-XGBoost** | **1.354** | **1.693** | **1,48 %** |
+| **STL-XGBoost** | **1.298** | **1.630** | **1,41 %** |
 | Naive | 1.559 | 1.998 | 1,68 % |
 | ARIMA(1,1,0) | 1.579 | 2.021 | 1,70 % |
 | SARIMA(1,1,0)(0,0,1,52) | 1.662 | 2.244 | 1,78 % |
 
-Kiểm định Diebold-Mariano, STL-XGBoost so với Naive (hàm `diebold_mariano_test`) †:
+Kiểm định Diebold-Mariano, STL-XGBoost so với Naive (hàm `diebold_mariano_test`, mục 15.5 của notebook):
 
 | Tập | Theo sai số bình phương | Theo sai số tuyệt đối | Kết luận ở mức 5 % |
 |---|---|---|---|
-| Validation | DM = −2,342 (p = 0,023) | DM = −2,157 (p = 0,036) | Khác biệt có ý nghĩa, nhưng cấu hình được chọn trên chính tập này nên kết quả lạc quan |
-| Test | DM = −1,237 (p = 0,231) | DM = −0,863 (p = 0,399) | **Chưa có ý nghĩa thống kê** |
+| Validation | DM = −2,348 (p = 0,023) | DM = −2,103 (p = 0,041) | Khác biệt có ý nghĩa, nhưng cấu hình được chọn trên chính tập này nên kết quả lạc quan |
+| Test | DM = −1,184 (p = 0,251) | DM = −0,902 (p = 0,378) | **Chưa có ý nghĩa thống kê** |
 
 MAE, RMSE theo VND/kg. In đậm: tốt nhất mỗi cột. Số của STL-XGBoost có thể lệch nhỏ giữa máy do phiên bản `xgboost`.
+
+XGBoost có yếu tố ngẫu nhiên nên kết quả thay đổi theo seed. Bảng trên dùng seed 42; chạy lại với 30 seed khác, MAE trung bình là 2.795 (độ lệch chuẩn 55) trên Validation và 1.342 (độ lệch chuẩn 49) trên Test †. Chênh lệch vài chục VND/kg giữa hai phiên bản mô hình vì vậy không nên coi là cải thiện thật.
 
 ![So sánh 3 mô hình](../NoteBook/images/07_so_sanh_3_mo_hinh.png)
 
@@ -72,11 +74,11 @@ Càng dự báo xa sai số càng lớn, và không mô hình nào hơn Naive r�
 
 **SARIMA hơi kém ARIMA.** Hệ số mùa vụ ma.S.L52 không có ý nghĩa (p = 0,385). Thêm thành phần mùa vụ chỉ thêm nhiễu. Giá cà phê giai đoạn 2020–2026 bị chi phối bởi xu hướng và cú sốc hơn là chu kỳ năm.
 
-**STL-XGBoost có sai số thấp nhất trên cả hai tập.** MAE thấp hơn Naive khoảng 24 % trên Validation (2.788 so với 3.679) và khoảng 13 % trên Test (1.354 so với 1.559). Trên Test, mô hình đoán đúng chiều ở 17/20 tuần † và dự báo cao hơn thực tế trung bình 368 VND/kg †. Mức cải thiện khoảng 204 VND/kg trên Test chưa đủ để khẳng định về mặt thống kê.
+**STL-XGBoost có sai số thấp nhất trên cả hai tập.** MAE thấp hơn Naive khoảng 24 % trên Validation (2.782 so với 3.679) và khoảng 17 % trên Test (1.298 so với 1.559). Trên Test, mô hình đoán đúng chiều ở 17/20 tuần † và dự báo thấp hơn thực tế trung bình 53 VND/kg †. Mức cải thiện khoảng 260 VND/kg trên Test chưa đủ để khẳng định về mặt thống kê.
 
-**Phần cải thiện chủ yếu đến từ giá London, không phải từ mùa vụ.** Đặc trưng quan trọng nhất là chênh lệch giữa giá nội địa và giá London cuối tuần trước (19 %). Không có đặc trưng STL nào trong 8 đặc trưng đứng đầu.
+**Phần cải thiện chủ yếu đến từ giá London, không phải từ mùa vụ.** Đặc trưng quan trọng nhất là chênh lệch giữa giá nội địa và giá London cuối tuần trước (14 %). Không có đặc trưng STL nào trong 8 đặc trưng đứng đầu.
 
-**Phần dư không còn chu kỳ rõ** trên Validation và Test ở cả ba mô hình. Phần dư STL-XGBoost còn tương quan nhẹ ở độ trễ 1 tuần (−0,28, ngưỡng ±0,24): mô hình có xu hướng điều chỉnh hơi quá.
+**Phần dư không còn chu kỳ rõ** trên Validation và Test ở cả ba mô hình. Phần dư STL-XGBoost không còn tương quan rõ rệt (độ trễ 1 tuần là −0,2, trong ngưỡng ±0,24); dấu âm cho thấy mô hình vẫn hơi có xu hướng điều chỉnh quá tay.
 
 ![Phần dư của 3 mô hình](../NoteBook/images/08_phan_du.png)
 
@@ -91,18 +93,18 @@ Càng dự báo xa sai số càng lớn, và không mô hình nào hơn Naive r�
 | Naive | Mốc tối thiểu để so sánh | 1,68 % | Là mốc, không đánh giá |
 | ARIMA(1,1,0) | Baseline thống kê, mong vượt Naive | 1,70 % | **Chưa vượt Naive.** Hệ số AR nhỏ (0,10) nên dự báo gần như bằng giá tuần trước |
 | SARIMA(1,1,0)(0,0,1,52) | Kiểm tra giá có chu kỳ năm hay không | 1,78 % | **Chưa vượt Naive.** Mùa vụ không có ý nghĩa thống kê (p = 0,385), chưa thấy chu kỳ năm rõ |
-| STL-XGBoost | Mô hình đề xuất, phải vượt cả ba | 1,48 % | **Đạt.** Thấp hơn cả ba ở mọi chỉ số, trên cả Validation và Test |
+| STL-XGBoost | Mô hình đề xuất, phải vượt cả ba | 1,41 % | **Đạt.** Thấp hơn cả ba ở mọi chỉ số, trên cả Validation và Test |
 
 ### 4.2 Đã đạt được gì
 
-- Mục tiêu chính đạt: STL-XGBoost có sai số thấp hơn cả ba mô hình so sánh. Trên Validation, MAE giảm từ 3.679 (Naive) xuống 2.788 VND/kg (~24 %); trên Test, MAE 1.354 so với 1.559 của Naive (~13 %), RMSE giảm từ 1.998 xuống 1.693 VND/kg.
-- Với người dùng: sai số trung bình 1,48 %, khoảng 1.354 VND/kg trên Test. Phù hợp để tham khảo cho tuần tới, không nên là căn cứ duy nhất khi quyết định mua bán.
+- Mục tiêu chính đạt: STL-XGBoost có sai số thấp hơn cả ba mô hình so sánh. Trên Validation, MAE giảm từ 3.679 (Naive) xuống 2.782 VND/kg (~24 %); trên Test, MAE 1.298 so với 1.559 của Naive (~17 %), RMSE giảm từ 1.998 xuống 1.630 VND/kg.
+- Với người dùng: sai số trung bình 1,41 %, khoảng 1.298 VND/kg trên Test. Phù hợp để tham khảo cho tuần tới, không nên là căn cứ duy nhất khi quyết định mua bán.
 - Về phương pháp: ARIMA, SARIMA cho thấy chuỗi giá tuần gần như bước ngẫu nhiên và chưa thấy mùa vụ năm có ý nghĩa. Vì vậy cần mô hình kết hợp có biến ngoại sinh (giá London, tỷ giá, dầu) mới vượt được Naive.
 
 ### 4.3 Chưa đạt được gì
 
-- Mức cải thiện MAE so với Naive trên Test còn vừa phải (khoảng 204 VND/kg) và chưa có ý nghĩa thống kê (p = 0,231 †), nên chưa khẳng định chắc chắn mô hình luôn tốt hơn.
-- Chưa cảnh báo sớm được cú sốc giá, vì chỉ có dữ liệu đến tuần trước. Trên Test có 4 tuần giá đổi hơn 3.000 VND/kg: MAE của mô hình là 2.765 (Naive 3.574), so với 1.002 ở 16 tuần còn lại (Naive 1.055) †.
+- Mức cải thiện MAE so với Naive trên Test còn vừa phải (khoảng 260 VND/kg) và chưa có ý nghĩa thống kê (p = 0,251), nên chưa khẳng định chắc chắn mô hình luôn tốt hơn.
+- Chưa cảnh báo sớm được cú sốc giá, vì chỉ có dữ liệu đến tuần trước. Trên Test có 4 tuần giá đổi hơn 3.000 VND/kg: MAE của mô hình là 2.408 (Naive 3.574), so với 1.021 ở 16 tuần còn lại (Naive 1.055) †.
 - Ảnh hưởng của nhiệt độ có thể chỉ là trùng hợp: các tuần nóng nhất trong Train gần như trùng với cú sốc giá tháng 4–5/2024 (mục 15.4 của notebook).
 - STL-XGBoost mới chỉ dự báo một tuần kế tiếp. Dự báo 2–4 tuần, là nhu cầu thực tế hơn của doanh nghiệp, mới thử với ARIMA và SARIMA.
 - Test chỉ có 21 tuần (chấm 20 tuần) và nằm trong một giai đoạn giá giảm; kết quả cần được kiểm tra thêm ở giai đoạn giá tăng và trên từng tỉnh.
@@ -115,7 +117,7 @@ Càng dự báo xa sai số càng lớn, và không mô hình nào hơn Naive r�
 
 | Hướng | Kỳ vọng |
 |---|---|
-| Dò lại siêu tham số sau khi chuyển STL sang log giá (có thể dùng Optuna/Bayesian optimization) | Tìm cấu hình tốt hơn trên Validation |
+| Dò siêu tham số trên lưới rộng hơn 144 tổ hợp hiện tại (có thể dùng Optuna/Bayesian optimization) | Tìm cấu hình tốt hơn trên Validation |
 | Kiểm định lại Diebold-Mariano khi có Test dài hơn | Xác nhận mức cải thiện không phải ngẫu nhiên |
 | Huấn luyện trên chuỗi từng tỉnh (5 chuỗi) | Nhiều mẫu hơn |
 | Dự báo nhiều bước (2–4 tuần) với STL-XGBoost | Gần nhu cầu thực tế của doanh nghiệp hơn |
@@ -124,5 +126,5 @@ Càng dự báo xa sai số càng lớn, và không mô hình nào hơn Naive r�
 
 - So sánh ba mô hình chỉ dựa trên dự báo một bước. STL-XGBoost chưa có dự báo nhiều tuần, vì cần biết trước giá London, tỷ giá và thời tiết của các tuần đó.
 - Test chỉ có 21 tuần (chấm 20 tuần) và nằm trọn trong một pha giảm giá; kết luận có thể khác ở pha tăng.
-- Đánh giá trên giá trung bình 5 tỉnh, chưa đo sai số theo từng tỉnh.
+- Đánh giá trên giá trung bình các tỉnh có dữ liệu, chưa đo sai số theo từng tỉnh.
 - Kiểm định Diebold-Mariano trên Test chỉ có 20 tuần nên khó phát hiện khác biệt nhỏ.

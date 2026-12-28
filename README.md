@@ -16,7 +16,7 @@ Hướng chính: **AI dự đoán** · Dữ liệu 2020–2026 · 5 tỉnh Tây 
 
 |                         |                                                                                                                                                                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Vấn đề**     | Giá cà phê Robusta biến động mạnh (đỉnh hơn 130.000 VND/kg tháng 4/2024, giảm 30.000 VND/kg trong một tuần). Doanh nghiệp thu mua, nông hộ thiếu công cụ dự báo định lượng để quyết định mua, bán, giữ hàng |
+| **Vấn đề**     | Giá cà phê Robusta biến động mạnh (đỉnh hơn 130.000 VND/kg tháng 4/2024, giảm hơn 35.000 VND/kg trong một tuần). Doanh nghiệp thu mua, nông hộ thiếu công cụ dự báo định lượng để quyết định mua, bán, giữ hàng |
 | **Người dùng** | Doanh nghiệp và đại lý thu mua, bộ phận tồn kho và xuất khẩu, nông hộ và hợp tác xã                                                                                                                                          |
 | **Mục tiêu**    | Dự báo giá tuần kế tiếp với sai số thấp hơn mốc Naive và hai baseline ARIMA, SARIMA                                                                                                                                               |
 
@@ -85,7 +85,7 @@ flowchart LR
 | Làm sạch       | Chuẩn kiểu ngày, số; nhãn tập về chữ thường; loại dòng thiếu ngày/tỉnh/giá hoặc giá ≤ 0 | 0 dòng bị loại            |
 | Điền khuyết   | Không điền biến mục tiêu; biến đầu vào điền trung vị của tập train theo tỉnh               | 0 ô thiếu                  |
 | Loại trùng     | Trùng hoàn toàn và trùng khóa (date, province)                                                       | 0 dòng trùng               |
-| Chuỗi tuần     | Trung bình các tỉnh có dữ liệu theo ngày → resample tuần (thứ Sáu; lượng mưa `precipitation_sum` cộng tổng, các biến khác lấy trung bình). Tuần không có giá lấy giá tuần trước (tối đa 2 tuần), được gắn cờ `is_empty_week` và **không dùng để chấm điểm** | 334 tuần, trong đó 8 tuần trống |
+| Chuỗi tuần     | Trung bình các tỉnh có dữ liệu theo ngày → resample tuần (thứ Sáu; lượng mưa `precipitation_sum` cộng tổng, các biến khác lấy trung bình). Tuần không có giá lấy giá tuần trước (tối đa 2 tuần), được gắn cờ `is_empty_week` và **không dùng để huấn luyện XGBoost hay chấm điểm** | 334 tuần, trong đó 8 tuần trống |
 | Kiểm tra thời gian | Mốc tuần tăng dần, không trùng, không thiếu; dữ liệu ngày có 12 khoảng trống dài hơn 4 ngày | Đạt |
 | Chọn biến vào | 9 biến ngoại sinh và 3 giá trị cuối tuần (London, tỷ giá, Brent); bỏ `domestic_london_price_gap_vnd_kg` vì tính từ giá mục tiêu (rò rỉ) | 1 mục tiêu + 12 biến + 1 cờ |
 | Chia tập        | Theo thời gian, không xáo trộn | 261 / 52 / 21 tuần (chấm điểm 48 tuần Validation, 20 tuần Test) |
@@ -172,20 +172,20 @@ flowchart LR
 |                         |                                                                                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Đặc trưng đầu vào | 25 chiều: 6 từ STL, 4 thay đổi giá trễ, 3 giá trừ trung bình trượt, 7 từ biến ngoại sinh, 5 từ tín hiệu cuối tuần trước. Tất cả chỉ dùng dữ liệu đến hết tuần t−1 |
-| Tập huấn luyện       | 157 mẫu (tuần thứ 104 → 261 của Train), mỗi mẫu chỉ dùng lịch sử trước nó (tránh rò rỉ)                              |
+| Tập huấn luyện       | 152 mẫu (từ tuần thứ 104 của Train, bỏ 5 mẫu dính tuần trống), mỗi mẫu chỉ dùng lịch sử trước nó (tránh rò rỉ) |
 | Nhãn                   | Mức thay đổi giá Δy<sub>t</sub> (VND/kg); dự báo giá = giá tuần trước + Δŷ<sub>t</sub>                                  |
 
-**Siêu tham số XGBoost** (dò lưới 1.152 tổ hợp trên Validation, chọn RMSE thấp nhất; chưa dò lại sau khi chuyển STL sang log giá)
+**Siêu tham số XGBoost** (dò lưới 144 tổ hợp trên Validation bằng `src/tune_xgb.py`, chọn RMSE thấp nhất)
 
 | Tham số             |          Giá trị | Tham số             | Giá trị |
 | -------------------- | -----------------: | -------------------- | --------: |
-| `n_estimators`     |                 50 | `subsample`        |      0,85 |
+| `n_estimators`     |                 80 | `subsample`        |      0,85 |
 | `max_depth`        |                  3 | `colsample_bytree` |      0,85 |
-| `learning_rate`    |                0,1 | `reg_alpha` (L1)   |       0,1 |
+| `learning_rate`    |               0,05 | `reg_alpha` (L1)   |       0,1 |
 | `min_child_weight` |                  5 | `reg_lambda` (L2)  |       1,0 |
 | `objective`        | `reg:squarederror` | `refit_every`      |    không |
 
-Tín hiệu cuối tuần gồm giá London, tỷ giá và dầu Brent của ngày cuối cùng trong tuần trước (`eow_london_price_vnd_kg`, `eow_usd_vnd_rate`, `eow_brent_price_usd_barrel`). Mô hình không huấn luyện lại khi rolling, vì cách này có RMSE thấp hơn trên Validation (3.486 so với 3.839 khi huấn luyện lại mỗi 13 tuần).
+Tín hiệu cuối tuần gồm giá London, tỷ giá và dầu Brent của ngày cuối cùng trong tuần trước (`eow_london_price_vnd_kg`, `eow_usd_vnd_rate`, `eow_brent_price_usd_barrel`). Mô hình không huấn luyện lại khi rolling, vì cách này có RMSE thấp hơn trên Validation (3.470 so với 3.832 khi huấn luyện lại mỗi 13 tuần).
 
 <div align="center"><img src="NoteBook/images/06_stl_xgboost.png" width="820" alt="STL-XGBoost"></div>
 
@@ -203,7 +203,7 @@ Tín hiệu cuối tuần gồm giá London, tỷ giá và dầu Brent của ng�
 
 | Mô hình | MAE | RMSE | MAPE |
 |---|---:|---:|---:|
-| **STL-XGBoost** | **2.788** | **3.486** | **2,44 %** |
+| **STL-XGBoost** | **2.782** | **3.470** | **2,44 %** |
 | Naive | 3.679 | 4.908 | 3,28 % |
 | ARIMA(1,1,0) | 3.683 | 4.877 | 3,28 % |
 | SARIMA(1,1,0)(0,0,1,52) | 3.854 | 4.962 | 3,42 % |
@@ -215,7 +215,7 @@ Tín hiệu cuối tuần gồm giá London, tỷ giá và dầu Brent của ng�
 
 | Mô hình | MAE | RMSE | MAPE |
 |---|---:|---:|---:|
-| **STL-XGBoost** | **1.354** | **1.693** | **1,48 %** |
+| **STL-XGBoost** | **1.298** | **1.630** | **1,41 %** |
 | Naive | 1.559 | 1.998 | 1,68 % |
 | ARIMA(1,1,0) | 1.579 | 2.021 | 1,70 % |
 | SARIMA(1,1,0)(0,0,1,52) | 1.662 | 2.244 | 1,78 % |
@@ -228,12 +228,12 @@ Tín hiệu cuối tuần gồm giá London, tỷ giá và dầu Brent của ng�
 
 **Nhận xét**
 
-- **STL-XGBoost có sai số thấp nhất trên cả hai tập**: MAE thấp hơn Naive khoảng 24 % trên Validation (2.788 so với 3.679 VND/kg) và khoảng 13 % trên Test (1.354 so với 1.559 VND/kg).
-- Đặc trưng quan trọng nhất là chênh lệch giữa giá nội địa và giá London cuối tuần trước (19 %). Không có đặc trưng STL nào trong 8 đặc trưng đứng đầu, nên phần cải thiện chủ yếu đến từ tín hiệu giá London.
+- **STL-XGBoost có sai số thấp nhất trên cả hai tập**: MAE thấp hơn Naive khoảng 24 % trên Validation (2.782 so với 3.679 VND/kg) và khoảng 17 % trên Test (1.298 so với 1.559 VND/kg).
+- Đặc trưng quan trọng nhất là chênh lệch giữa giá nội địa và giá London cuối tuần trước (14 %). Không có đặc trưng STL nào trong 8 đặc trưng đứng đầu, nên phần cải thiện chủ yếu đến từ tín hiệu giá London.
 - ARIMA và SARIMA gần bằng Naive: hệ số AR nhỏ, hệ số mùa vụ không có ý nghĩa thống kê → về bản chất vẫn là "giá tuần này ≈ giá tuần trước". Với giá tuần, Naive đã là mốc khó vượt.
-- Mức cải thiện so với Naive khoảng 204 VND/kg trên Test, nhưng Test chỉ có 20 tuần nên chưa đủ cơ sở để khẳng định khác biệt về mặt thống kê. Đúng với lưu ý ở chương lý thuyết: mô hình kết hợp phải được kiểm chứng, không mặc nhiên tốt hơn mô hình đơn.
+- Mức cải thiện so với Naive khoảng 260 VND/kg trên Test, nhưng Test chỉ có 20 tuần nên chưa đủ cơ sở để khẳng định khác biệt về mặt thống kê (kiểm định Diebold-Mariano, p = 0,25). Đúng với lưu ý ở chương lý thuyết: mô hình kết hợp phải được kiểm chứng, không mặc nhiên tốt hơn mô hình đơn.
 
-**Kiểm tra phần dư:** không mô hình nào còn chu kỳ rõ trên Validation và Test. Phần dư STL-XGBoost còn tương quan nhẹ ở độ trễ 1 tuần (−0,28, ngưỡng ±0,24), tức là mô hình có xu hướng điều chỉnh hơi quá.
+**Kiểm tra phần dư:** không mô hình nào còn chu kỳ rõ trên Validation và Test. Phần dư STL-XGBoost không còn tương quan rõ rệt (độ trễ 1 tuần là −0,2, trong ngưỡng ±0,24); dấu âm cho thấy mô hình vẫn hơi có xu hướng điều chỉnh quá tay.
 
 <div align="center"><img src="NoteBook/images/08_phan_du.png" width="880" alt="Phần dư của 3 mô hình"></div>
 
@@ -248,17 +248,17 @@ Tín hiệu cuối tuần gồm giá London, tỷ giá và dầu Brent của ng�
 | Naive                   | Mốc tối thiểu để so sánh             |    1,68 % | Là mốc, không đánh giá                                                                          |
 | ARIMA(1,1,0)            | Baseline thống kê, mong vượt Naive     |    1,70 % | **Chưa vượt Naive.** Hệ số AR nhỏ (0,10) nên dự báo gần như bằng giá tuần trước |
 | SARIMA(1,1,0)(0,0,1,52) | Kiểm tra giá có chu kỳ năm hay không |    1,78 % | **Chưa vượt Naive.** Mùa vụ không có ý nghĩa thống kê (p = 0,385)                    |
-| STL-XGBoost             | Mô hình đề xuất, phải vượt cả ba  |    1,48 % | **Đạt.** Thấp hơn cả ba ở mọi chỉ số, trên cả Validation và Test                    |
+| STL-XGBoost             | Mô hình đề xuất, phải vượt cả ba  |    1,41 % | **Đạt.** Thấp hơn cả ba ở mọi chỉ số, trên cả Validation và Test                    |
 
 **Đã đạt được**
 
-- Mục tiêu chính đạt: STL-XGBoost có sai số thấp hơn cả ba mô hình so sánh. Trên Validation, MAE giảm từ 3.679 (Naive) xuống 2.788 VND/kg (~24 %); trên Test, MAE 1.354 so với 1.559 của Naive (~13 %), RMSE giảm từ 1.998 xuống 1.693 VND/kg.
-- Với người dùng: sai số trung bình 1,48 %, khoảng 1.354 VND/kg trên Test. Phù hợp để tham khảo cho tuần tới, không nên là căn cứ duy nhất khi quyết định mua bán.
+- Mục tiêu chính đạt: STL-XGBoost có sai số thấp hơn cả ba mô hình so sánh. Trên Validation, MAE giảm từ 3.679 (Naive) xuống 2.782 VND/kg (~24 %); trên Test, MAE 1.298 so với 1.559 của Naive (~17 %), RMSE giảm từ 1.998 xuống 1.630 VND/kg.
+- Với người dùng: sai số trung bình 1,41 %, khoảng 1.298 VND/kg trên Test. Phù hợp để tham khảo cho tuần tới, không nên là căn cứ duy nhất khi quyết định mua bán.
 - Về phương pháp: ARIMA, SARIMA cho thấy chuỗi giá tuần gần như bước ngẫu nhiên và chưa thấy mùa vụ năm có ý nghĩa, nên cần mô hình kết hợp có biến ngoại sinh mới vượt được Naive.
 
 **Chưa đạt được**
 
-- Mức cải thiện so với Naive còn vừa phải (khoảng 204 VND/kg trên Test), chưa đủ cơ sở để khẳng định về mặt thống kê.
+- Mức cải thiện so với Naive còn vừa phải (khoảng 260 VND/kg trên Test), chưa đủ cơ sở để khẳng định về mặt thống kê.
 - Chưa cảnh báo sớm được cú sốc giá. Mô hình phản ứng mạnh theo giá London nên có tuần dự báo quá tay, nhất là khi giá nội địa đi ngang.
 - Ảnh hưởng của nhiệt độ có thể chỉ là trùng hợp: các tuần nóng nhất trong Train gần như trùng với cú sốc giá tháng 4–5/2024 (xem mục 15.4 của notebook).
 - STL-XGBoost mới chỉ dự báo một tuần kế tiếp. Dự báo trước 2–8 tuần đã thử với ARIMA và SARIMA, nhưng sai số tăng nhanh và không hơn Naive rõ rệt.
@@ -266,7 +266,7 @@ Tín hiệu cuối tuần gồm giá London, tỷ giá và dầu Brent của ng�
 
 **Kết luận:** đề tài đạt mục tiêu đặt ra. STL-XGBoost là mô hình tốt nhất trong bốn mô hình so sánh, nhưng mức vượt trội còn khiêm tốn và chưa dự báo được các cú sốc giá.
 
-**Hướng tiếp theo:** dò lại siêu tham số sau khi chuyển STL sang log giá (có thể dùng Optuna/Bayesian optimization); kiểm định thống kê sự khác biệt với Naive (Diebold-Mariano) khi có Test dài hơn; thử dự báo nhiều bước (2–4 tuần) với STL-XGBoost; thử huấn luyện trên chuỗi từng tỉnh.
+**Hướng tiếp theo:** dò siêu tham số trên lưới rộng hơn (có thể dùng Optuna/Bayesian optimization); kiểm định lại khác biệt với Naive (Diebold-Mariano) khi có Test dài hơn; thử dự báo nhiều bước (2–4 tuần) với STL-XGBoost; thử huấn luyện trên chuỗi từng tỉnh.
 
 ---
 
@@ -317,7 +317,7 @@ brew install libomp
 jupyter notebook NoteBook/Agriculture_Prediction.ipynb
 ```
 
-Chạy tuần tự từ cell đầu. SARIMA mất 2–5 phút, STL-XGBoost 1–2 phút. Notebook tự tìm `src/` và file dữ liệu ở thư mục gốc.
+Chạy tuần tự từ cell đầu. Cả notebook chạy khoảng nửa phút trên máy Mac đã thử, máy khác có thể mất vài phút. Notebook tự tìm `src/` và file dữ liệu ở thư mục gốc.
 
 ---
 

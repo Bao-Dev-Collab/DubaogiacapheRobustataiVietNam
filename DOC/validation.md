@@ -31,8 +31,8 @@ Ba tập ứng với ba tình huống thị trường khác nhau:
 | ARIMA | d | Kiểm định ADF trên **Train** |
 | | (p, q) | Dò 16 cấu hình, fit trên Train, chọn RMSE thấp nhất trên **Validation** |
 | SARIMA | (P, D, Q) | Dò 5 cấu hình, fit trên Train, chọn RMSE thấp nhất trên **Validation** |
-| STL-XGBoost | 8 siêu tham số chính | Dò lưới 1.152 cấu hình trên **Validation** (chọn RMSE thấp nhất), chưa dò lại sau khi chuyển STL sang log giá; Test chỉ báo cáo |
-| | `refit_every` | So hai cách trên **Validation**: không huấn luyện lại (RMSE 3.486) và huấn luyện lại mỗi 13 tuần (RMSE 3.839) → chọn không huấn luyện lại |
+| STL-XGBoost | 8 siêu tham số chính | Dò lưới 144 cấu hình trên **Validation** bằng `src/tune_xgb.py` (chọn RMSE thấp nhất); Test chỉ báo cáo |
+| | `refit_every` | So hai cách trên **Validation**: không huấn luyện lại (RMSE 3.470) và huấn luyện lại mỗi 13 tuần (RMSE 3.832) → chọn không huấn luyện lại |
 
 AIC trên Train chỉ để tham khảo, không dùng để chọn, vì AIC đo độ khớp trong mẫu còn mục tiêu là sai số ngoài mẫu.
 
@@ -81,5 +81,6 @@ Riêng ARIMA và SARIMA có thêm dự báo nhiều bước (mục 12.2 của no
 
 ## 5. Tái lập kết quả
 
-- Đã bổ sung `src/tune_xgb.py` và mục 15.5 (`diebold_mariano_test` kèm hiệu chỉnh HLN) trong notebook để chạy tái lập toàn bộ.
-- ARIMA, SARIMA tái lập chính xác. STL-XGBoost có thể lệch nhỏ giữa máy do phiên bản `xgboost`; cần chạy lại `Restart & Run All` sau khi cập nhật `src/`.
+- `src/tune_xgb.py` dò lại siêu tham số XGBoost; mục 15.5 của notebook chạy kiểm định Diebold-Mariano kèm hiệu chỉnh HLN.
+- Bản hiện tại đã chạy lại toàn bộ notebook trên macOS (Python 3.13, statsmodels 0.15, xgboost 3.4); chưa chạy lại trên Google Colab.
+- ARIMA, SARIMA tái lập chính xác. STL-XGBoost có thể lệch nhỏ giữa máy do phiên bản `xgboost`; Test MAE trên máy này là 1.298. Mỗi khi sửa `src/`, cần chạy lại `Restart & Run All` để số trong notebook khớp với code.

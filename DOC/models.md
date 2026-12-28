@@ -1,6 +1,6 @@
 # Các mô hình dự báo
 
-Ba mô hình cùng dự báo giá cà phê Robusta tuần kế tiếp (VND/kg) trên chuỗi tuần trung bình 5 tỉnh. Cơ sở lý thuyết đầy đủ xem `baseTheory_STL-XGBoost.docx`.
+Ba mô hình cùng dự báo giá cà phê Robusta tuần kế tiếp (VND/kg) trên chuỗi tuần trung bình các tỉnh có dữ liệu. Cơ sở lý thuyết đầy đủ xem `baseTheory_STL-XGBoost.docx`.
 
 | Mô hình | Loại | Dữ liệu vào | Vai trò |
 |---|---|---|---|
@@ -104,7 +104,7 @@ Trên Train, mùa vụ dao động từ −8,1 % đến +8,0 % quanh xu hướng
 | Ngoại sinh (7) | `london_vnd_chg_1w_lag1`, `london_vnd_chg_4w_lag1` | Giá London (VND/kg) tuần t−1 trừ tuần t−2, t−5 |
 | | `usd_vnd_chg_1w_lag1`, `brent_chg_1w_lag1` | Tỷ giá, dầu Brent tuần t−1 trừ tuần t−2 |
 | | `spread_lag_1` | y[t−1] − giá London (VND/kg) tuần t−1 |
-| | `temp_mean_lag1`, `precip_sum_lag1` | Nhiệt độ trung bình, lượng mưa tuần t−1 |
+| | `temp_mean_lag1`, `precip_sum_lag1` | Nhiệt độ trung bình, tổng lượng mưa tuần t−1 |
 | Cuối tuần t−1 (5) | `spread_eow_lag1` | y[t−1] − giá London ngày cuối tuần t−1 |
 | | `london_eow_chg_1w_lag1` | Giá London ngày cuối tuần t−1 trừ ngày cuối tuần t−2 |
 | | `london_eow_minus_mean_lag1`, `usd_eow_minus_mean_lag1`, `brent_eow_minus_mean_lag1` | Giá trị ngày cuối tuần t−1 trừ trung bình tuần t−1 |
@@ -113,17 +113,17 @@ Mọi đặc trưng tại tuần t, kể cả biến ngoại sinh, chỉ dùng d
 
 ### 4.3 Tập huấn luyện
 
-- Bắt đầu từ tuần thứ 104 của Train (cần ≥ 2 chu kỳ để STL ổn định) → 157 mẫu, từ 31/12/2021 đến 27/12/2024.
+- Bắt đầu từ tuần thứ 104 của Train (cần ≥ 2 chu kỳ để STL ổn định) → 152 mẫu, từ 31/12/2021 đến 20/12/2024. Đã bỏ 5 mẫu mà tuần t hoặc t−1 không có giá thật, để mô hình không học nhãn Δy giả.
 - Nhãn: Δy_t = y_t − y_{t−1} (VND/kg).
 
 ### 4.4 Siêu tham số XGBoost
 
 | Tham số | Giá trị | Ý nghĩa |
 |---|---:|---|
-| `n_estimators` | 50 | Số cây, vừa đủ tránh quá khớp với 157 mẫu |
+| `n_estimators` | 80 | Số cây, vừa đủ tránh quá khớp với 152 mẫu |
 | `max_depth` | 3 | Cây độ sâu 3 (tối đa 8 lá) |
 | `min_child_weight` | 5 | Mỗi lá phải có đủ mẫu |
-| `learning_rate` | 0,1 | Bước học |
+| `learning_rate` | 0,05 | Bước học |
 | `subsample` | 0,85 | Tỷ lệ mẫu cho mỗi cây |
 | `colsample_bytree` | 0,85 | Tỷ lệ đặc trưng cho mỗi cây, giảm lệ thuộc vào một biến |
 | `reg_alpha` | 0,1 | Điều chuẩn L1 |
@@ -131,24 +131,24 @@ Mọi đặc trưng tại tuần t, kể cả biến ngoại sinh, chỉ dùng d
 | `objective` | reg:squarederror | Hàm mất mát bình phương (RMSE) |
 | `random_state` | 42 | Cố định để tái lập |
 
-Các giá trị này được **dò lưới 1.152 tổ hợp trên Validation** (chọn RMSE thấp nhất), chưa dò lại sau khi chuyển STL sang log giá.
+Các giá trị này được **dò lưới 144 tổ hợp trên Validation** (chọn RMSE thấp nhất). Chạy lại bằng `python -m src.tune_xgb`.
 
 ### 4.5 Tầm quan trọng đặc trưng sau huấn luyện
 
 | Đặc trưng | Tỷ trọng |
 |---|---:|
-| `spread_eow_lag1` | 0,192 |
-| `temp_mean_lag1` | 0,098 |
-| `price_minus_ma_52` | 0,066 |
-| `london_eow_minus_mean_lag1` | 0,066 |
-| `london_eow_chg_1w_lag1` | 0,060 |
-| `price_diff_lag_1` | 0,051 |
-| `london_vnd_chg_1w_lag1` | 0,048 |
-| `spread_lag_1` | 0,047 |
-| 15 đặc trưng khác | 0,010–0,044 |
-| `resid_lag_1`, `usd_eow_minus_mean_lag1` | 0 (không được dùng) |
+| `spread_eow_lag1` | 0,140 |
+| `temp_mean_lag1` | 0,093 |
+| `london_eow_minus_mean_lag1` | 0,071 |
+| `london_eow_chg_1w_lag1` | 0,063 |
+| `spread_lag_1` | 0,056 |
+| `london_vnd_chg_1w_lag1` | 0,055 |
+| `usd_vnd_chg_1w_lag1` | 0,052 |
+| `price_minus_ma_52` | 0,047 |
+| 16 đặc trưng khác | 0,005–0,047 |
+| `usd_eow_minus_mean_lag1` | 0 (không được dùng) |
 
-Theo nhóm: 6 đặc trưng liên quan giá London chiếm khoảng 43 %, biến động giá nội địa khoảng 27 %, 6 đặc trưng STL khoảng 12 %, thời tiết khoảng 11 %, tỷ giá và dầu khoảng 8 % (tổng 101 % do làm tròn).
+Theo nhóm: 6 đặc trưng liên quan giá London chiếm khoảng 39 %, biến động giá nội địa khoảng 29 %, 6 đặc trưng STL khoảng 14 %, thời tiết khoảng 11 %, tỷ giá và dầu khoảng 7 %.
 
 Tỷ trọng của nhiệt độ có thể chỉ là trùng hợp: các tuần nóng nhất trong Train gần như trùng với cú sốc giá tháng 4–5/2024 (mục 15.4 của notebook).
 
@@ -171,10 +171,10 @@ for mỗi tuần t trong Validation + Test:
 
 | | ARIMA | SARIMA | STL-XGBoost |
 |---|---|---|---|
-| Số tham số ước lượng | 2 | 3 | 50 cây × ≤ 8 lá, không huấn luyện lại khi rolling |
+| Số tham số ước lượng | 2 | 3 | 80 cây × ≤ 8 lá, không huấn luyện lại khi rolling |
 | Dùng biến ngoại sinh | Không | Không | Có (12 đặc trưng trễ t−1 + cuối tuần t−1) |
 | Mùa vụ | Không | Có, không có ý nghĩa | Có qua STL |
 | Chọn siêu tham số | Trên Validation | Trên Validation | Dò lưới trên Validation |
-| MAPE Test | 1,70 % | 1,78 % | **1,48 %** |
+| MAPE Test | 1,70 % | 1,78 % | **1,41 %** |
 
 Kết quả chi tiết xem [evaluation.md](evaluation.md).

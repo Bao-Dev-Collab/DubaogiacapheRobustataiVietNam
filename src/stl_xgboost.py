@@ -117,12 +117,12 @@ def build_diff_causal_dataset(y_series, exog_df, start_pos=104, period=52, empty
 
 
 def build_diff_stl_xgb_model(**overrides):
-    """XGBoost tinh chỉnh cho Δy_t nhân quả (mặc định từ dò lưới trên Validation)."""
+    """XGBoost tinh chỉnh cho Δy_t nhân quả (mặc định là bộ tốt nhất của `src/tune_xgb.py` trên Validation)."""
     params = dict(
-        n_estimators=50,
+        n_estimators=80,
         max_depth=3,
         min_child_weight=5,
-        learning_rate=0.1,
+        learning_rate=0.05,
         subsample=0.85,
         colsample_bytree=0.85,
         reg_alpha=0.1,
