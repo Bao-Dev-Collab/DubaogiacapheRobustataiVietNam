@@ -1,6 +1,6 @@
 # Các lỗi đã phát hiện và hướng xử lý
 
-Đồ án dự báo giá cà phê Robusta. Tổng hợp từ các lần rà soát cùng AI (Claude), trạng thái tính đến ngày 26/12/2026.
+Đồ án dự báo giá cà phê Robusta. Tổng hợp từ các lần rà soát cùng AI, cập nhật trạng thái đến ngày 29/12/2026.
 
 Trạng thái: ✅ đã sửa · ⚠️ sửa một phần · ❌ chưa sửa
 
@@ -15,17 +15,17 @@ Trạng thái: ✅ đã sửa · ⚠️ sửa một phần · ❌ chưa sửa
 | 5 | Chấm điểm cả những tuần không có giá thật | Trung bình | ✅ |
 | 6 | Gộp tuần trước khi làm sạch | Trung bình | ✅ |
 | 7 | 5 ngày giá nghi lỗi trong dữ liệu gốc | Trung bình | ❌ |
-| 8 | "Trung bình 5 tỉnh" không đúng ở mọi giai đoạn | Thấp | ❌ |
+| 8 | "Trung bình 5 tỉnh" không đúng ở mọi giai đoạn | Thấp | ✅ Đã ghi rõ "trung bình các tỉnh có dữ liệu" |
 | 9 | Notebook không khớp với `src/` | Cao | ✅ |
 | 10 | Khẳng định "có ý nghĩa thống kê" không đúng | Cao | ✅ |
 | 11 | Huấn luyện lại mỗi 13 tuần không có căn cứ | Trung bình | ✅ |
 | 12 | Thiếu kiểm tra thứ tự, khoảng trống và phần dư | Trung bình | ✅ |
 | 13 | Biến nhiệt độ có thể học nhầm từ cú sốc 2024 | Trung bình | ⚠️ Giữ mô hình, đã ghi hạn chế |
-| 14 | Không có code dò lưới 1.152 tổ hợp | Trung bình | ❌ |
-| 15 | Hàm dò cấu hình ARIMA/SARIMA nhận cả dữ liệu Test | Thấp | ❌ |
-| 16 | Số liệu giữa các tài liệu mâu thuẫn nhau | Cao | ⚠️ Còn slide và tiểu luận |
-| 17 | Lỗi chữ và đánh số trong notebook | Thấp | ❌ |
-| 18 | Tên và phân công thành viên chưa thống nhất | Thấp | ⚠️ README đã sửa |
+| 14 | Không có code dò lưới 1.152 tổ hợp | Trung bình | ✅ Đã thêm `src/tune_xgb.py` (144 tổ hợp) |
+| 15 | Hàm dò cấu hình ARIMA/SARIMA nhận cả dữ liệu Test | Thấp | ✅ Chỉ nhận `y_val` |
+| 16 | Số liệu giữa các tài liệu mâu thuẫn nhau | Cao | ⚠️ Slide đã đồng bộ; còn xuất lại tiểu luận từ Word nguồn |
+| 17 | Lỗi chữ và đánh số trong notebook | Thấp | ✅ |
+| 18 | Tên và phân công thành viên chưa thống nhất | Thấp | ✅ |
 
 ---
 
@@ -174,18 +174,18 @@ Khi sửa, ghi rõ kết quả được chấm trên 48 và 20 tuần. Hình m�
 
 ---
 
-## Kết quả sau khi sửa
+## Kết quả sau khi sửa (cập nhật 29/12/2026)
 
-MAE (VND/kg), dự báo một bước:
+MAE (VND/kg), dự báo một bước (STL-XGBoost 80 cây, `lr = 0,05`, 152 mẫu Train bỏ tuần trống, dò 144 tổ hợp trên Validation):
 
 | Mô hình | Validation (48 tuần) | Test (20 tuần) |
 |---|---:|---:|
-| **STL-XGBoost** | **2.788** | **1.354** |
+| **STL-XGBoost** | **2.782** | **1.298** |
 | Naive | 3.679 | 1.559 |
 | ARIMA(1,1,0) | 3.683 | 1.579 |
 | SARIMA(1,1,0)(0,0,1,52) | 3.854 | 1.662 |
 
-STL-XGBoost thấp hơn Naive khoảng 24 % trên Validation và 13 % trên Test.
+STL-XGBoost thấp hơn Naive khoảng 24 % trên Validation và 17 % trên Test (kiểm định Diebold-Mariano HLN trên Test: `DM = −1,184`, `p = 0,251`, chưa có ý nghĩa thống kê ở mức 5 %).
 
 ## Hạn chế nên nói thẳng khi bảo vệ
 
