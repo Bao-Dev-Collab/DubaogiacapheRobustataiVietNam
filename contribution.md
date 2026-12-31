@@ -4,6 +4,6 @@
 | --- | --- | --- |
 | Phạm Quốc Bảo | 100% | Dữ liệu, tiền xử lý, rà soát và đồng bộ repo |
 | Nguyễn Hữu Hiệp | 100% | Viết tiểu luận (DOCX/PDF), mô hình SARIMA (thống nhất lại theo README) |
-| Trần Ngọc Thiện | 100% | Đánh giá 0% + thuyết trình slide |
+| Trần Ngọc Thiện | 100% | Đánh giá + thuyết trình slide |
 | Nguyễn Đức Bình | 100% | Mô hình ARIMA + slide |
 | Lê Thế Anh | 95% | STL-XGBoost, leader (-10% trễ 1 tuần, -10% phối hợp nhóm) |
